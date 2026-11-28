@@ -1,4 +1,4 @@
-import { App } from 'obsidian';
+import { App, parseLinktext, resolveSubpath } from 'obsidian';
 import * as leaflet from 'leaflet';
 
 import * as regex from 'src/regex';
@@ -124,14 +124,26 @@ export class Query {
             )
                 return true;
         } else if (value.startsWith('linkedfrom:')) {
-            const query = value.replace('linkedfrom:', '').toLowerCase();
+            const { path, subpath } = parseLinktext(
+                value.replace('linkedfrom:', ''),
+            );
             const fileMatch = this.app.metadataCache.getFirstLinkpathDest(
-                query,
+                path,
                 '',
             );
             if (fileMatch) {
                 const linksFrom =
                     this.app.metadataCache.getFileCache(fileMatch);
+                const sourceRange =
+                    subpath && linksFrom
+                        ? resolveSubpath(linksFrom, subpath)
+                        : null;
+                if (subpath && !sourceRange) return false;
+                const inSourceRange = (offset?: number) =>
+                    !sourceRange ||
+                    (offset != null &&
+                        offset >= sourceRange.start.offset &&
+                        (!sourceRange.end || offset < sourceRange.end.offset));
                 const allLinks = [
                     ...(linksFrom?.links ?? []),
                     ...(linksFrom?.frontmatterLinks ?? []),
@@ -139,10 +151,16 @@ export class Query {
                 ];
                 // Check if the given layer is linked from 'fileMatch'
                 for (const link of allLinks) {
+                    const offset =
+                        'position' in link
+                            ? link.position.start.offset
+                            : undefined;
+                    if (!inSourceRange(offset)) continue;
                     if (isLayerLinkedFrom(layer, link, this.app)) return true;
                 }
-                // Also include the 'linked from' file itself
-                if (fileMatch.basename === layer.file.basename) return true;
+                // Include the source note's own markers, restricted to the same section.
+                if (fileMatch.path === layer.file.path)
+                    return inSourceRange(layer.fileLocation);
             }
         } else if (value.startsWith('distancefrom:')) {
             const match = value.match(

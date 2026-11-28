@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Query, normalizePropertyValues, unquote } from 'src/query';
+import * as obsidian from 'obsidian';
+import * as fileMarker from 'src/fileMarker';
 
 // Helper to create a minimal mock layer
 function mockLayer(overrides: Record<string, any> = {}): any {
@@ -132,6 +134,154 @@ describe('Query.testLayer', () => {
     it('path query does not match unrelated path', () => {
         const q = new Query(null as any, 'path:other');
         expect(q.testLayer(mockLayer())).toBe(false);
+    });
+
+    describe('linkedfrom queries', () => {
+        let app: any;
+        let metadata: any;
+
+        beforeEach(() => {
+            metadata = {};
+            app = {
+                metadataCache: {
+                    getFirstLinkpathDest: vi
+                        .fn()
+                        .mockReturnValue(mockLayer().file),
+                    getFileCache: vi.fn().mockReturnValue(metadata),
+                },
+            };
+            vi.spyOn(obsidian, 'parseLinktext').mockReturnValue({
+                path: 'test',
+                subpath: '#A',
+            });
+            vi.spyOn(obsidian, 'resolveSubpath').mockReturnValue({
+                start: { offset: 10 },
+                end: { offset: 20 },
+            } as any);
+            vi.spyOn(fileMarker, 'isLayerLinkedFrom').mockReturnValue(false);
+        });
+
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it.each(['#A', '#^block'])(
+            'resolves the source subpath %s',
+            (subpath) => {
+                vi.mocked(obsidian.parseLinktext).mockReturnValue({
+                    path: 'test',
+                    subpath,
+                });
+                const q = new Query(app, `linkedfrom:"test${subpath}"`);
+                expect(q.testLayer(mockLayer({ fileLocation: 15 }))).toBe(true);
+                expect(obsidian.parseLinktext).toHaveBeenCalledWith(
+                    `test${subpath}`,
+                );
+                expect(
+                    app.metadataCache.getFirstLinkpathDest,
+                ).toHaveBeenCalledWith('test', '');
+                expect(obsidian.resolveSubpath).toHaveBeenCalledWith(
+                    metadata,
+                    subpath,
+                );
+            },
+        );
+
+        it.each([
+            [9, false],
+            [10, true],
+            [19, true],
+            [20, false],
+            [undefined, false],
+        ])('matches source offset %s: %s', (fileLocation, expected) => {
+            const q = new Query(app, 'linkedfrom:"test#A"');
+            expect(q.testLayer(mockLayer({ fileLocation }))).toBe(expected);
+        });
+
+        it('includes offset zero and an open-ended source range', () => {
+            vi.mocked(obsidian.resolveSubpath).mockReturnValue({
+                start: { offset: 0 },
+                end: null,
+            } as any);
+            const q = new Query(app, 'linkedfrom:"test#A"');
+            expect(q.testLayer(mockLayer({ fileLocation: 0 }))).toBe(true);
+            expect(q.testLayer(mockLayer({ fileLocation: 100 }))).toBe(true);
+        });
+
+        it('does not match another source file with the same basename', () => {
+            const q = new Query(app, 'linkedfrom:"test#A"');
+            const file = { ...mockLayer().file, path: 'other/test.md' };
+            expect(
+                q.testLayer(mockLayer({ file, fileLocation: 15 })),
+            ).toBeFalsy();
+        });
+
+        it('does not match when the source section is missing', () => {
+            vi.mocked(obsidian.resolveSubpath).mockReturnValue(null);
+            const q = new Query(app, 'linkedfrom:"test#A"');
+            expect(q.testLayer(mockLayer({ fileLocation: 15 }))).toBe(false);
+        });
+
+        it('does not match when source metadata is unavailable', () => {
+            app.metadataCache.getFileCache.mockReturnValue(null);
+            const q = new Query(app, 'linkedfrom:"test#A"');
+            expect(q.testLayer(mockLayer({ fileLocation: 15 }))).toBe(false);
+        });
+
+        it.each([
+            ['links', 9, true, false],
+            ['links', 10, true, true],
+            ['links', 10, false, false],
+            ['links', 20, true, false],
+            ['embeds', 15, true, true],
+            ['embeds', 20, true, false],
+        ] as const)(
+            'filters %s at offset %s with target match %s: %s',
+            (type, offset, linked, expected) => {
+                metadata[type] = [{ position: { start: { offset } } }];
+                vi.mocked(fileMarker.isLayerLinkedFrom).mockReturnValue(linked);
+                const q = new Query(app, 'linkedfrom:"test#A"');
+                expect(
+                    q.testLayer(mockLayer({ file: { path: 'target.md' } })),
+                ).toBe(expected);
+            },
+        );
+
+        it('excludes front-matter links from a source section', () => {
+            metadata.frontmatterLinks = [{}];
+            vi.mocked(fileMarker.isLayerLinkedFrom).mockReturnValue(true);
+            const q = new Query(app, 'linkedfrom:"test#A"');
+            expect(
+                q.testLayer(mockLayer({ file: { path: 'target.md' } })),
+            ).toBeFalsy();
+        });
+
+        it('keeps whole-note source markers without metadata or offsets', () => {
+            vi.mocked(obsidian.parseLinktext).mockReturnValue({
+                path: 'test',
+                subpath: '',
+            });
+            app.metadataCache.getFileCache.mockReturnValue(null);
+            const q = new Query(app, 'linkedfrom:"test"');
+            expect(q.testLayer(mockLayer())).toBe(true);
+            expect(obsidian.resolveSubpath).not.toHaveBeenCalled();
+        });
+
+        it.each(['links', 'embeds', 'frontmatterLinks'])(
+            'keeps whole-note %s',
+            (type) => {
+                vi.mocked(obsidian.parseLinktext).mockReturnValue({
+                    path: 'test',
+                    subpath: '',
+                });
+                metadata[type] = [{}];
+                vi.mocked(fileMarker.isLayerLinkedFrom).mockReturnValue(true);
+                const q = new Query(app, 'linkedfrom:"test"');
+                expect(
+                    q.testLayer(mockLayer({ file: { path: 'target.md' } })),
+                ).toBe(true);
+            },
+        );
     });
 
     it('lines query matches layer with fileLine in range', () => {
