@@ -21,7 +21,10 @@ All operators are **case insensitive**.
 
 ### Notes on `linkedfrom`
 
-- Obsidian heading and block links are supported: `[[Trip to Italy#Hotels]]` matches only front-matter markers or inline markers within that heading or block.
+- Scope the source note to a heading with `linkedfrom:"Trip to Italy#Hotels"`. This includes inline locations and outgoing links under that heading, including its subheadings, up to the next heading of the same or higher level. A block ID also works: `linkedfrom:"Trip to Italy#^hotel-list"`.
+- Scoped queries exclude the source note's front-matter location and front-matter links. A missing heading or block matches nothing. Without a heading or block, the whole source note is included as before.
+- Links inside the source note can also target headings or blocks. For example, if `Planner` contains `[[Trip to Italy#Hotels]]`, `linkedfrom:"Planner"` includes the linked note's front-matter location and inline markers within `Hotels`.
+- To show only inline locations physically inside a source heading, excluding locations in linked notes, combine the scope with `path:`, e.g. `linkedfrom:"Trip to Italy#Hotels" AND path:"Trip to Italy.md"`.
 - The [Copy Block Link](https://github.com/mgmeyers/obsidian-copy-block-link) plugin makes block-level `linkedfrom` queries especially useful.
 - Anything that resolves to a legal Obsidian link works (note name or full path), but partial names do not.
 
