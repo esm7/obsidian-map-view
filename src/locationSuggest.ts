@@ -1,18 +1,16 @@
 import {
     App,
     Editor,
-    Notice,
-    EditorSuggest,
     type EditorPosition,
-    TFile,
-    type EditorSuggestTriggerInfo,
+    EditorSuggest,
     type EditorSuggestContext,
+    type EditorSuggestTriggerInfo,
+    Notice,
+    TFile,
 } from 'obsidian';
-import { GeoSearcher, searchDelayMs } from 'src/geosearch';
-
-import * as utils from 'src/utils';
+import { GeoSearcher, GeoSearchResult, searchDelayMs } from 'src/geosearch';
 import { type PluginSettings } from 'src/settings';
-import { GeoSearchResult } from 'src/geosearch';
+import * as utils from 'src/utils';
 import { debounce } from 'ts-debounce';
 
 class SuggestInfo extends GeoSearchResult {
@@ -20,10 +18,9 @@ class SuggestInfo extends GeoSearchResult {
 }
 
 export class LocationSuggest extends EditorSuggest<SuggestInfo> {
-    // Match [...](geo:), where the part inside the square brackets cannot be more square brackets (any character
-    // except '[' and ']')
-    private cursorInsideGeolinkFinder = /\[([^\[\]]*?)\]\(geo:.*?\)/g;
-    private lastSearchTime = 0;
+    // Match only empty/unfinished [...](geo:) links so moving the cursor into an existing
+    // geolink with coordinates never triggers external geocoding queries.
+    private cursorInsideGeolinkFinder = /\[([^[\]]*?)\]\(geo:\s*\)/g;
     private settings: PluginSettings;
     private searcher: GeoSearcher;
     private initialized: boolean = false;
@@ -53,7 +50,7 @@ export class LocationSuggest extends EditorSuggest<SuggestInfo> {
     onTrigger(
         cursor: EditorPosition,
         editor: Editor,
-        file: TFile,
+        _file: TFile,
     ): EditorSuggestTriggerInfo | null {
         if (!this.initialized) this.init();
         const currentLink = this.getGeolinkOfCursor(cursor, editor);
@@ -71,7 +68,7 @@ export class LocationSuggest extends EditorSuggest<SuggestInfo> {
     ): Promise<SuggestInfo[]> {
         if (context.query.length < 3) return [];
         if (!this.initialized) this.init();
-        let suggestions = await this.debouncedSearch(context);
+        const suggestions = await this.debouncedSearch(context);
         return suggestions;
     }
 
@@ -79,10 +76,10 @@ export class LocationSuggest extends EditorSuggest<SuggestInfo> {
         el.setText(value.name);
     }
 
-    async selectSuggestion(
+    selectSuggestion(
         value: SuggestInfo,
-        evt: MouseEvent | KeyboardEvent,
-    ) {
+        _evt: MouseEvent | KeyboardEvent,
+    ): void {
         // Replace the link under the cursor with the retrieved location.
         // We call getGeolinkOfCursor again instead of using the original context because it's possible that
         // the user continued to type text after the suggestion was made
@@ -91,6 +88,7 @@ export class LocationSuggest extends EditorSuggest<SuggestInfo> {
             currentCursor,
             value.context.editor,
         );
+        if (!linkOfCursor) return;
         const finalResult = `[${value.context.query}](geo:${value.location.lat},${value.location.lng})`;
         value.context.editor.replaceRange(
             finalResult,
@@ -101,6 +99,10 @@ export class LocationSuggest extends EditorSuggest<SuggestInfo> {
             line: currentCursor.line,
             ch: linkOfCursor.index + finalResult.length,
         });
+        void this.verifyFrontMatterAfterSelect(value);
+    }
+
+    private async verifyFrontMatterAfterSelect(value: SuggestInfo) {
         if (
             await utils.verifyOrAddFrontMatterForInline(
                 this.app,
@@ -120,7 +122,7 @@ export class LocationSuggest extends EditorSuggest<SuggestInfo> {
             .getLine(cursor.line)
             .matchAll(this.cursorInsideGeolinkFinder);
         if (!results) return null;
-        for (let result of results) {
+        for (const result of results) {
             const linkName = result[1];
             if (
                 cursor.ch >= result.index &&
@@ -136,7 +138,7 @@ export class LocationSuggest extends EditorSuggest<SuggestInfo> {
     }
 
     async doSearch(context: EditorSuggestContext): Promise<SuggestInfo[]> {
-        let suggestions: SuggestInfo[] = [];
+        const suggestions: SuggestInfo[] = [];
         const searchResults = await this.searcher.search(context.query);
         for (const result of searchResults)
             suggestions.push({
@@ -173,7 +175,9 @@ export class LocationSuggest extends EditorSuggest<SuggestInfo> {
                     "The note's front matter was updated to denote locations are present",
                 );
         } else {
-            new Notice(`No location found for the term '${selectionLines}'`);
+            new Notice(
+                `No location found for the term '${selectionLines.join(',')}'`,
+            );
         }
     }
 }

@@ -1,9 +1,19 @@
 <script lang="ts">
-    import { getIcon } from 'obsidian';
+    import { setIcon } from 'obsidian';
 
     let { chips = $bindable() } = $props<{
         chips: string[];
     }>();
+
+    function lucideIcon(node: HTMLElement, name: string) {
+        setIcon(node, name);
+        return {
+            update(next: string) {
+                node.empty();
+                setIcon(node, next);
+            },
+        };
+    }
 
     function remove(chipName: string) {
         chips = (chips as string[]).filter((chip) => chip !== chipName);
@@ -20,9 +30,8 @@
             onclick={() => {
                 remove(chipName);
             }}
-        >
-            {@html getIcon('x').outerHTML}
-        </span>
+            use:lucideIcon={'x'}
+        ></span>
     </span>
 {/each}
 

@@ -1,10 +1,8 @@
-import { WorkspaceLeaf, TAbstractFile, TFile } from 'obsidian';
-
-import { type PluginSettings } from 'src/settings';
-import MapViewPlugin from 'src/main';
-
+import { WorkspaceLeaf } from 'obsidian';
 import { BaseMapView } from 'src/baseMapView';
+import MapViewPlugin from 'src/main';
 import { type ViewSettings } from 'src/mapContainer';
+import { type PluginSettings } from 'src/settings';
 
 export class MainMapView extends BaseMapView {
     constructor(

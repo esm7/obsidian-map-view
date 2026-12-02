@@ -1,19 +1,19 @@
-import { requestUrl, Notice } from 'obsidian';
 import * as leaflet from 'leaflet';
 import {
-    hasTile,
-    saveTile,
     getStorageInfo,
+    hasTile,
     removeTile,
-    type TileLayerOffline,
-    type TileInfo,
     type StoredTile,
+    saveTile,
+    type TileInfo,
+    type TileLayerOffline,
 } from 'leaflet.offline';
-import type { PluginSettings } from 'src/settings';
+import { Notice, requestUrl } from 'obsidian';
 import MapViewPlugin from 'src/main';
+import { MapContainer } from 'src/mapContainer';
+import type { PluginSettings } from 'src/settings';
 import { SvelteModal } from 'src/svelte';
 import OfflineManagerDialog from './components/OfflineManagerDialog.svelte';
-import { MapContainer } from 'src/mapContainer';
 
 interface Job {
     id: number;
@@ -25,7 +25,7 @@ interface Job {
     onFinish: () => void;
 }
 
-let jobs: Job[] = $state([]);
+let jobs: Job[] = $state<Job[]>([]);
 
 export function openManagerDialog(
     plugin: MapViewPlugin,
@@ -77,7 +77,7 @@ export function startJob(
         onFinish,
     };
     jobs = [...jobs, newJob];
-    doDownloadJob(newJob);
+    void doDownloadJob(newJob);
 }
 
 async function downloadSingleTile(tileInfo: TileInfo) {
@@ -144,7 +144,9 @@ export async function saveDownloadedTile(
             await saveTile(tile, blob);
             // Success
             return true;
-        } catch (e) {}
+        } catch {
+            // Ignore tile caching failures (e.g., CORS-restricted tiles)
+        }
     }
     return false;
 }
@@ -160,7 +162,7 @@ async function doDownloadJob(job: Job) {
             const minTimePerRequest = 1000 / job.requestsPerSecond;
             if (elapsedMs < minTimePerRequest) {
                 await new Promise((resolve) =>
-                    setTimeout(resolve, minTimePerRequest - elapsedMs),
+                    window.setTimeout(resolve, minTimePerRequest - elapsedMs),
                 );
             }
             downloaded++;
@@ -175,8 +177,17 @@ async function doDownloadJob(job: Job) {
             });
             if (job.abortController.signal.aborted) break;
         } catch (error) {
-            console.error(`Failed to download tile: ${tile.url}`, error);
-            console.error(`Error details: ${error.message}`);
+            const redactedUrl = tile.url.split('?')[0];
+            const rawDetails =
+                error instanceof Error ? error.message : String(error);
+            const redactedDetails = rawDetails.replace(
+                /(https?:\/\/[^\s?]+)\?[^\s'"]*/gi,
+                '$1?[REDACTED]',
+            );
+            console.error(
+                `Failed to download tile: ${redactedUrl}`,
+                redactedDetails,
+            );
             new Notice(
                 'Offline tiles downloaded failed, see the console for more details.',
             );
@@ -197,7 +208,6 @@ export async function calculateTilesToDownload(
     signal?: AbortSignal,
 ) {
     let newTiles: TileInfo[] = [];
-    let existingTiles = 0;
     const MIN_ZOOM = 5;
     fromZoom = Math.max(fromZoom, MIN_ZOOM);
 
@@ -216,13 +226,14 @@ export async function calculateTilesToDownload(
                 return [];
             }
 
-            // Yield to UI every 100 tiles
+            // Yield to UI every 1000 tiles
             if (i % 1000 === 0) {
-                await new Promise((resolve) => setTimeout(resolve, 0));
+                await new Promise((resolve) => window.setTimeout(resolve, 0));
             }
 
-            if (skipExisting && (await hasTile(tile.key))) existingTiles++;
-            else newTiles.push(tile);
+            if (!(skipExisting && (await hasTile(tile.key)))) {
+                newTiles.push(tile);
+            }
 
             if (newTiles.length >= maxTiles) {
                 console.error('Too many tiles');

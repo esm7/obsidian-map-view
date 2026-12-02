@@ -3,32 +3,24 @@ import 'leaflet-extra-markers';
 import 'leaflet-extra-markers/dist/css/leaflet.extra-markers.min.css';
 import {
     App,
-    TFile,
+    type FrontmatterLinkCache,
     getAllTags,
-    type HeadingCache,
-    type BlockCache,
     type LinkCache,
     parseLinktext,
-    resolveSubpath,
-    type FrontmatterLinkCache,
     type ReferenceCache,
+    resolveSubpath,
+    TFile,
 } from 'obsidian';
-import * as path from 'path';
 
-import { BaseGeoLayer, verifyLocation, addTagsToLayer } from 'src/baseGeoLayer';
-import { type IconOptions } from 'src/markerIcons';
-import {
-    djb2Hash,
-    getHeadingAndBlockForFilePosition,
-    appendGeolocationToNote,
-} from 'src/utils';
-import { type PluginSettings } from 'src/settings';
-import * as regex from 'src/regex';
+import { addTagsToLayer, BaseGeoLayer, verifyLocation } from 'src/baseGeoLayer';
 import * as consts from 'src/consts';
+import { getIconFromRules, type IconOptions } from 'src/markerIcons';
+import * as regex from 'src/regex';
+import { type PluginSettings } from 'src/settings';
 import * as utils from 'src/utils';
+import { djb2Hash, getHeadingAndBlockForFilePosition } from 'src/utils';
 import { GeoJsonLayer } from './geojsonLayer';
 import type MapViewPlugin from './main';
-import { getIconFromRules } from 'src/markerIcons';
 
 /** An object that represents a single marker in a file, which is either a complete note with a geolocation, or an inline geolocation inside a note */
 export class FileMarker extends BaseGeoLayer {
@@ -99,8 +91,18 @@ export class FileMarker extends BaseGeoLayer {
     }
 
     isSame(other: BaseGeoLayer): boolean {
+        if (!(other instanceof FileMarker)) return false;
+        const thisIconOptions = this.icon?.options as
+            | (leaflet.BaseIconOptions &
+                  Partial<leaflet.ExtraMarkers.IconOptions> &
+                  Partial<leaflet.DivIconOptions>)
+            | undefined;
+        const otherIconOptions = other.icon?.options as
+            | (leaflet.BaseIconOptions &
+                  Partial<leaflet.ExtraMarkers.IconOptions> &
+                  Partial<leaflet.DivIconOptions>)
+            | undefined;
         return (
-            other instanceof FileMarker &&
             this.file.name === other.file.name &&
             this.location.toString() === other.location.toString() &&
             this.fileLocation === other.fileLocation &&
@@ -108,14 +110,13 @@ export class FileMarker extends BaseGeoLayer {
             this.extraName === other.extraName &&
             // TODO: need to compare the edges themselves
             this.edges.length == other.edges.length &&
-            this.icon?.options?.iconUrl === other.icon?.options?.iconUrl &&
-            // @ts-ignore
-            this.icon?.options?.icon === other.icon?.options?.icon &&
-            // @ts-ignore
-            this.icon?.options?.iconColor === other.icon?.options?.iconColor &&
-            // @ts-ignore
-            this.icon?.options?.markerColor ===
-                other.icon?.options?.markerColor &&
+            thisIconOptions?.iconUrl === otherIconOptions?.iconUrl &&
+            thisIconOptions?.icon === otherIconOptions?.icon &&
+            thisIconOptions?.innerHTML === otherIconOptions?.innerHTML &&
+            thisIconOptions?.html === otherIconOptions?.html &&
+            thisIconOptions?.shape === otherIconOptions?.shape &&
+            thisIconOptions?.iconColor === otherIconOptions?.iconColor &&
+            thisIconOptions?.markerColor === otherIconOptions?.markerColor &&
             this.opacity === other.opacity
         );
     }
@@ -197,10 +198,10 @@ export function generateMarkerId(
  */
 export async function getMarkersFromFileContent(
     file: TFile,
-    settings: PluginSettings,
+    _settings: PluginSettings,
     app: App,
 ): Promise<FileMarker[]> {
-    let markers: FileMarker[] = [];
+    const markers: FileMarker[] = [];
     // Get the tags of the file, to these we will add the tags associated with each individual marker (inline tags)
     const metadata = app.metadataCache.getFileCache(file);
     const fileTags = getAllTags(metadata);
@@ -233,7 +234,7 @@ export async function getMarkersFromFileContent(
             marker.generateId();
             markers.push(marker);
         } catch (e) {
-            console.log(
+            console.error(
                 `Error converting location in file ${file.name}: could not parse ${match[0]}`,
                 e,
             );
@@ -267,61 +268,79 @@ export function getFrontMatterLocation(
     settings: PluginSettings,
 ): leaflet.LatLng {
     const fileCache = app.metadataCache.getFileCache(file);
-    const frontMatter = fileCache?.frontmatter;
+    const frontMatter = fileCache?.frontmatter as
+        | Record<string, unknown>
+        | undefined;
     if (frontMatter && settings.frontMatterKey in frontMatter) {
         try {
             const frontMatterLocation = frontMatter[settings.frontMatterKey];
             // V1 format: an array in the format of `location: [lat,lng]`
-            if (frontMatterLocation?.length == 2) {
+            if (
+                Array.isArray(frontMatterLocation) &&
+                frontMatterLocation.length === 2
+            ) {
                 // Allow arrays of either strings or numbers
-                const lat = parseFloat(frontMatterLocation[0]);
-                const lng = parseFloat(frontMatterLocation[1]);
+                const rawLat: unknown = frontMatterLocation[0];
+                const rawLng: unknown = frontMatterLocation[1];
+                const lat =
+                    typeof rawLat === 'number'
+                        ? rawLat
+                        : typeof rawLat === 'string'
+                          ? parseFloat(rawLat)
+                          : NaN;
+                const lng =
+                    typeof rawLng === 'number'
+                        ? rawLng
+                        : typeof rawLng === 'string'
+                          ? parseFloat(rawLng)
+                          : NaN;
                 if (Number.isNaN(lat) || Number.isNaN(lng)) {
-                    console.log(
+                    console.warn(
                         'Unknown location format:',
                         frontMatterLocation,
                     );
                     return null;
                 }
-                const location = new leaflet.LatLng(
-                    frontMatterLocation[0],
-                    frontMatterLocation[1],
-                );
+                const location = new leaflet.LatLng(lat, lng);
                 verifyLocation(location);
                 return location;
-            } else if (frontMatterLocation && frontMatterLocation?.length > 0) {
+            } else {
                 // V2 format: a string in the format of `location: "lat,lng"` or `location: ["lat,lng"]`
                 // (which is more compatible with Obsidian's property editor)
-                let locationToUse = frontMatterLocation;
+                let locationToUse: string | null = null;
                 if (
-                    locationToUse.length === 1 &&
-                    typeof locationToUse === 'object' &&
-                    locationToUse[0].length > 0
+                    Array.isArray(frontMatterLocation) &&
+                    frontMatterLocation.length === 1 &&
+                    typeof frontMatterLocation[0] === 'string' &&
+                    frontMatterLocation[0].length > 0
                 ) {
                     // What we have seems like the case of `location: ["lat,lng"]`
                     locationToUse = frontMatterLocation[0];
-                }
-                const locationV2 = locationToUse.match(regex.COORDINATES);
-                if (
-                    locationV2 &&
-                    locationV2.groups &&
-                    locationV2.groups.lat &&
-                    locationV2.groups.lng
+                } else if (
+                    typeof frontMatterLocation === 'string' &&
+                    frontMatterLocation.length > 0
                 ) {
-                    const location = new leaflet.LatLng(
-                        locationV2.groups.lat,
-                        locationV2.groups.lng,
-                    );
-                    verifyLocation(location);
-                    return location;
-                } else
-                    console.log(
-                        `Unknown front matter location format: `,
-                        frontMatterLocation,
-                    );
+                    locationToUse = frontMatterLocation;
+                }
+                if (locationToUse) {
+                    const locationV2 = locationToUse.match(regex.COORDINATES);
+                    if (locationV2?.groups?.lat && locationV2.groups.lng) {
+                        const location = new leaflet.LatLng(
+                            parseFloat(locationV2.groups.lat),
+                            parseFloat(locationV2.groups.lng),
+                        );
+                        verifyLocation(location);
+                        return location;
+                    } else {
+                        console.warn(
+                            `Unknown front matter location format: `,
+                            frontMatterLocation,
+                        );
+                    }
+                }
             }
         } catch (e) {
-            console.log(`Error converting location in file ${file.name}:`, e);
+            console.error(`Error converting location in file ${file.name}:`, e);
         }
     }
     return null;
@@ -341,10 +360,10 @@ export function addEdgesToMarkers(
     // (along the way we clear the edges from the markers, rebuilding them soon)
     // Note: the map between layers and files already exists, in LayerCache. However what we want here is a map that includes
     // *only the markers we just received*. It might be a filtered, much smaller group than all the markers in the system.
-    let filesWithMarkersMap: Map<string, FileWithMarkers> = new Map();
+    const filesWithMarkersMap: Map<string, FileWithMarkers> = new Map();
     for (const marker of markers) {
         if (marker instanceof FileMarker) {
-            let path = marker.file.path;
+            const path = marker.file.path;
             if (!filesWithMarkersMap.has(path)) {
                 filesWithMarkersMap.set(path, {
                     file: marker.file,
@@ -356,8 +375,8 @@ export function addEdgesToMarkers(
         }
     }
     // Step 2: add edges between markers of linked files, keeping a map of visited notes to avoid cycles.
-    let nodesSeen: Set<string> = new Set();
-    for (let fileWithMarkers of filesWithMarkersMap.values()) {
+    const nodesSeen: Set<string> = new Set();
+    for (const fileWithMarkers of filesWithMarkersMap.values()) {
         addEdgesFromFile(
             markers,
             fileWithMarkers,
@@ -372,7 +391,7 @@ export function addEdgesToMarkers(
  * Add all the edges for a given file, i.e. the edges for all the markers that link out from this file.
  */
 function addEdgesFromFile(
-    markers: BaseGeoLayer[],
+    _markers: BaseGeoLayer[],
     source: FileWithMarkers,
     filesWithMarkersMap: Map<string, FileWithMarkers>,
     app: App,
@@ -395,7 +414,7 @@ function addEdgesFromFile(
     //   - For every marker X in 'destinationFile'...
     //     - If the link points to marker X, link *all* of the source file markers to destination marker X.
     for (const link of allLinks) {
-        let destination = app.metadataCache.getFirstLinkpathDest(
+        const destination = app.metadataCache.getFirstLinkpathDest(
             link.link,
             path,
         );
@@ -404,14 +423,14 @@ function addEdgesFromFile(
             // Let's transverse these markers and connect the ones that are actually linked.
             // It can be all the pairs between the files, but in case of more specialized links (heading or block links),
             // it can be just some of them.
-            let destinationFileWithMarkers = filesWithMarkersMap.get(
+            const destinationFileWithMarkers = filesWithMarkersMap.get(
                 destination.path,
             );
-            for (let destinationMarker of destinationFileWithMarkers.markers) {
+            for (const destinationMarker of destinationFileWithMarkers.markers) {
                 if (isLayerLinkedFrom(destinationMarker, link, app)) {
                     // The link really points to destinationMarker, therefore all the markers in the source file
                     // are to be linked to this destination marker.
-                    for (let sourceMarker of source.markers) {
+                    for (const sourceMarker of source.markers) {
                         if (sourceMarker != destinationMarker) {
                             const edge = new Edge(
                                 sourceMarker,
@@ -496,7 +515,7 @@ export async function buildAndAppendFileMarkers(
     plugin: MapViewPlugin,
     skipMetadata?: boolean,
 ): Promise<FileMarker[]> {
-    let layers: FileMarker[] = [];
+    const layers: FileMarker[] = [];
     for (const file of files) {
         const fileCache = app.metadataCache.getFileCache(file);
         const frontMatter = fileCache?.frontmatter;
@@ -506,7 +525,7 @@ export async function buildAndAppendFileMarkers(
                 const location = getFrontMatterLocation(file, app, settings);
                 if (location) {
                     verifyLocation(location);
-                    let marker = new FileMarker(file, location);
+                    const marker = new FileMarker(file, location);
                     marker.tags = getAllTags(fileCache);
                     layers.push(marker);
                 }
@@ -538,7 +557,7 @@ export async function moveFileMarker(
     app: App,
 ) {
     marker.location = newLocation;
-    let newLat = marker.location.lat;
+    const newLat = marker.location.lat;
     // If the user drags the marker too far, the longitude will exceed the threshold, an
     // exception will be thrown, and the marker will disappear.
     // If the threshold is exceeded, set the longitude back to the max (back in bounds).

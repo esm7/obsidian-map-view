@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { App } from 'obsidian';
 import { QuerySuggest } from 'src/querySuggest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock src/main to avoid pulling in Svelte components and their transitive imports
 vi.mock('src/main', () => ({

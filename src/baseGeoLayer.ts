@@ -1,5 +1,5 @@
-import { TFile, type HeadingCache, type BlockCache } from 'obsidian';
 import * as leaflet from 'leaflet';
+import { type BlockCache, type HeadingCache, TFile } from 'obsidian';
 import 'leaflet-extra-markers';
 import 'leaflet-extra-markers/dist/css/leaflet.extra-markers.min.css';
 import * as consts from 'src/consts';
@@ -79,7 +79,7 @@ export abstract class BaseGeoLayer {
     /** Get the bounds of the data */
     abstract getBounds(): leaflet.LatLng[];
 
-    public runDisplayRules(plugin: MapViewPlugin) {}
+    public runDisplayRules(_plugin: MapViewPlugin) {}
 }
 
 export type LayersMap = Map<MarkerId, BaseGeoLayer>;
@@ -113,7 +113,9 @@ export function cacheTagsFromLayers(
     tagsSet: Set<string>,
 ) {
     for (const marker of layers) {
-        marker.tags.forEach((tag) => tagsSet.add(tag));
+        for (const tag of marker.tags) {
+            tagsSet.add(tag);
+        }
     }
 }
 

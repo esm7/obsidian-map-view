@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import type { App } from 'obsidian';
 import { DisplayRulesCache } from 'src/displayRulesCache';
 import type { DisplayRule } from 'src/settings';
-import type { App } from 'obsidian';
+import { describe, expect, it } from 'vitest';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 

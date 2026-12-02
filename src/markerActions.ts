@@ -1,13 +1,12 @@
 import * as leaflet from 'leaflet';
 import { App, TFile } from 'obsidian';
-import * as path from 'path';
 
 import { type FileMarker } from 'src/fileMarker';
-import { type PluginSettings } from 'src/settings';
 import type MapViewPlugin from 'src/main';
+import { type PluginSettings } from 'src/settings';
 import { SvelteModal } from 'src/svelte';
-import { appendGeolocationToNote } from 'src/utils';
 import * as utils from 'src/utils';
+import { appendGeolocationToNote, joinVaultPath } from 'src/utils';
 import TextBoxDialog from './components/TextBoxDialog.svelte';
 
 export async function renameMarker(
@@ -24,13 +23,16 @@ export async function renameMarker(
         existingText: marker.name,
         onOk: (text: string) => {
             if (marker.isFrontmatterMarker) {
-                const newPath = path.join(
-                    marker.file.parent.name,
-                    text + '.' + marker.file.extension,
+                const newFileName = `${text}.${marker.file.extension}`;
+                const newPath = joinVaultPath(
+                    marker.file.parent?.isRoot()
+                        ? ''
+                        : (marker.file.parent?.path ?? ''),
+                    newFileName,
                 );
-                app.vault.rename(marker.file, newPath);
+                void app.fileManager.renameFile(marker.file, newPath);
             } else if (marker.geolocationMatch?.groups) {
-                utils.updateInlineGeolocation(
+                void utils.updateInlineGeolocation(
                     app,
                     marker.file,
                     marker.fileLocation,
@@ -57,7 +59,7 @@ export async function createMarkerInFile(
         label: 'Select a name for the new marker:',
         existingText: 'New Marker',
         onOk: (text: string) => {
-            appendGeolocationToNote(
+            void appendGeolocationToNote(
                 file,
                 heading,
                 text,

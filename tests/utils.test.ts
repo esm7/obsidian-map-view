@@ -1,16 +1,16 @@
-import { describe, it, expect } from 'vitest';
-import {
-    escapeDoubleQuotes,
-    sanitizePlaceNameForNoteName,
-    makeInlineTagsList,
-    formatTime,
-    djb2Hash,
-    formatEmbeddedWithTemplates,
-    formatWithTemplates,
-    matchByPosition,
-    getTagUnderCursor,
-} from 'src/utils';
 import * as regex from 'src/regex';
+import {
+    djb2Hash,
+    escapeDoubleQuotes,
+    formatEmbeddedWithTemplates,
+    formatTime,
+    formatWithTemplates,
+    getTagUnderCursor,
+    makeInlineTagsList,
+    matchByPosition,
+    sanitizePlaceNameForNoteName,
+} from 'src/utils';
+import { describe, expect, it } from 'vitest';
 
 describe('escapeDoubleQuotes', () => {
     it('escapes double quotes', () => {

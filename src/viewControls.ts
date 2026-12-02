@@ -1,36 +1,28 @@
-import {
-    App,
-    getIcon,
-    TFile,
-    type HeadingCache,
-    Menu,
-    MenuItem,
-    Notice,
-    normalizePath,
-} from 'obsidian';
-
-import { type PluginSettings } from 'src/settings';
-
-import { MapContainer, type ViewSettings } from 'src/mapContainer';
-import MapViewPlugin from 'src/main';
-import { LocationSearchDialog, SuggestInfo } from 'src/locationSearchDialog';
-import { FileMarker } from 'src/fileMarker';
-import { LayerCache } from 'src/layerCache';
-import { type MapState } from 'src/mapState';
-
 import * as leaflet from 'leaflet';
-import { mount, unmount } from 'svelte';
-import ViewControlsPanel from './components/ViewControlsPanel.svelte';
-import ImportDialog from './components/ImportDialog.svelte';
-import { SvelteModal } from 'src/svelte';
+import { App, getIcon, Menu, MenuItem, Notice, TFile } from 'obsidian';
+import { FileMarker } from 'src/fileMarker';
 import { convertToGeoJson, createGeoJsonInFile } from 'src/geojsonLayer';
+import { LayerCache } from 'src/layerCache';
+import { LocationSearchDialog, SuggestInfo } from 'src/locationSearchDialog';
+import MapViewPlugin from 'src/main';
+import { MapContainer, type ViewSettings } from 'src/mapContainer';
 import { getMarkerFromUser } from 'src/markerSelectDialog';
 import * as menus from 'src/menus';
+import { type PluginSettings } from 'src/settings';
+import { SvelteModal } from 'src/svelte';
+import { mount, unmount } from 'svelte';
+import ImportDialog from './components/ImportDialog.svelte';
+import ViewControlsPanel from './components/ViewControlsPanel.svelte';
 
 export type EditModeTools = {
     noteToEdit: TFile;
     noteHeading: string | null;
     tags: string[];
+};
+
+type ViewControlsPanelInstance = {
+    updateControlsToState: () => void;
+    openEditSection: (file?: TFile) => void;
 };
 
 export class ViewControls {
@@ -41,7 +33,7 @@ export class ViewControls {
     private view: MapContainer;
     private plugin: MapViewPlugin;
 
-    private controlPanel: any;
+    private controlPanel: ViewControlsPanelInstance | null = null;
 
     public editModeTools: EditModeTools = {
         noteToEdit: null,
@@ -67,7 +59,7 @@ export class ViewControls {
 
     public reload() {
         if (this.controlPanel) {
-            unmount(this.controlPanel);
+            void unmount(this.controlPanel);
         }
         this.createControls();
     }
@@ -83,13 +75,11 @@ export class ViewControls {
                 viewSettings: this.viewSettings,
                 editModeTools: this.editModeTools,
             },
-        });
+        }) as ViewControlsPanelInstance;
     }
 
     setViewSettings(newSettings: Partial<ViewSettings>) {
-        for (const key in newSettings) {
-            (this.viewSettings as any)[key] = (newSettings as any)[key];
-        }
+        Object.assign(this.viewSettings, newSettings);
     }
 
     public updateControlsToState() {
@@ -110,7 +100,7 @@ export class SearchControl extends leaflet.Control {
     clearButton: HTMLAnchorElement;
 
     constructor(
-        options: any,
+        options: leaflet.ControlOptions,
         view: MapContainer,
         app: App,
         plugin: MapViewPlugin,
@@ -123,7 +113,7 @@ export class SearchControl extends leaflet.Control {
         this.settings = settings;
     }
 
-    onAdd(map: leaflet.Map) {
+    onAdd(_map: leaflet.Map) {
         const div = leaflet.DomUtil.create(
             'div',
             'leaflet-bar leaflet-control',
@@ -132,14 +122,14 @@ export class SearchControl extends leaflet.Control {
         this.searchButton = div.createEl('a', 'mv-icon-button');
         this.searchButton.title = 'Search';
         this.searchButton.appendChild(getIcon('search'));
-        this.searchButton.addEventListener('click', (ev: MouseEvent) => {
+        this.searchButton.addEventListener('click', (_ev: MouseEvent) => {
             this.openSearch(this.view.getMarkers());
         });
         this.clearButton = div.createEl('a', 'mv-icon-button');
         this.clearButton.title = 'Clear search result';
         this.clearButton.appendChild(getIcon('trash'));
         this.clearButton.addClass('mv-hidden');
-        this.clearButton.addEventListener('click', (ev: MouseEvent) => {
+        this.clearButton.addEventListener('click', (_ev: MouseEvent) => {
             this.view.removeSearchResultMarker();
             this.clearButton.addClass('mv-hidden');
         });
@@ -148,7 +138,7 @@ export class SearchControl extends leaflet.Control {
     }
 
     openSearch(existingLayers: LayerCache) {
-        let markerSearchResults: SuggestInfo[] = [];
+        const markerSearchResults: SuggestInfo[] = [];
         for (const marker of existingLayers.layers) {
             if (marker instanceof FileMarker) {
                 markerSearchResults.push({
@@ -190,13 +180,13 @@ export class SearchControl extends leaflet.Control {
         ) => {
             this.view.removeSearchResultMarker();
             const keepZoom = evt.shiftKey;
-            if (selection && selection.resultType == 'existingMarker') {
+            if (selection?.resultType == 'existingMarker') {
                 this.view.goToSearchResult(
                     selection.location,
                     selection.existingMarker,
                     keepZoom,
                 );
-            } else if (selection && selection.location) {
+            } else if (selection?.location) {
                 this.view.addSearchResultMarker(selection, keepZoom);
                 this.clearButton.removeClass('mv-hidden');
             }
@@ -213,7 +203,7 @@ export class RealTimeControl extends leaflet.Control {
     locateButton: HTMLAnchorElement;
 
     constructor(
-        options: any,
+        options: leaflet.ControlOptions,
         view: MapContainer,
         app: App,
         settings: PluginSettings,
@@ -224,14 +214,14 @@ export class RealTimeControl extends leaflet.Control {
         this.settings = settings;
     }
 
-    onAdd(map: leaflet.Map) {
+    onAdd(_map: leaflet.Map) {
         const div = leaflet.DomUtil.create(
             'div',
             'leaflet-bar leaflet-control',
         );
         this.locateButton = div.createEl('a', 'mv-icon-button');
         this.locateButton.addClass('mv-location-button');
-        this.locateButton.addEventListener('click', (ev: MouseEvent) => {
+        this.locateButton.addEventListener('click', (_ev: MouseEvent) => {
             this.view.goToRealTimeLocation();
         });
         this.disable();
@@ -240,13 +230,13 @@ export class RealTimeControl extends leaflet.Control {
     }
 
     enable() {
-        this.locateButton.innerHTML = '';
+        this.locateButton.empty();
         this.locateButton.appendChild(getIcon('locate'));
         this.locateButton.title = 'Go to current location';
     }
 
     disable() {
-        this.locateButton.innerHTML = '';
+        this.locateButton.empty();
         this.locateButton.appendChild(getIcon('locate-off'));
         this.locateButton.title = 'Location unavailable';
     }
@@ -260,7 +250,7 @@ export class LockControl extends leaflet.Control {
     locked: boolean = false;
 
     constructor(
-        options: any,
+        options: leaflet.ControlOptions,
         view: MapContainer,
         app: App,
         settings: PluginSettings,
@@ -271,7 +261,7 @@ export class LockControl extends leaflet.Control {
         this.settings = settings;
     }
 
-    onAdd(map: leaflet.Map) {
+    onAdd(_map: leaflet.Map) {
         const div = leaflet.DomUtil.create(
             'div',
             'leaflet-bar leaflet-control',
@@ -279,7 +269,7 @@ export class LockControl extends leaflet.Control {
         this.lockButton = div.createEl('a', 'mv-icon-button');
         const icon = getIcon('lock');
         this.lockButton.appendChild(icon);
-        this.lockButton.addEventListener('click', (ev: MouseEvent) => {
+        this.lockButton.addEventListener('click', (_ev: MouseEvent) => {
             this.locked = !this.locked;
             this.updateIcon();
             this.view.setLock(this.locked);
@@ -306,7 +296,7 @@ export class EditControl extends leaflet.Control {
     editButton: HTMLAnchorElement;
 
     constructor(
-        options: any,
+        options: leaflet.ControlOptions,
         view: MapContainer,
         app: App,
         settings: PluginSettings,
@@ -317,7 +307,7 @@ export class EditControl extends leaflet.Control {
         this.settings = settings;
     }
 
-    onAdd(map: leaflet.Map) {
+    onAdd(_map: leaflet.Map) {
         const div = leaflet.DomUtil.create(
             'div',
             'leaflet-bar leaflet-control',
@@ -326,7 +316,7 @@ export class EditControl extends leaflet.Control {
         this.editButton.title = 'Edit Mode';
         const icon = getIcon('pencil');
         this.editButton.appendChild(icon);
-        this.editButton.addEventListener('click', (ev: MouseEvent) => {
+        this.editButton.addEventListener('click', (_ev: MouseEvent) => {
             const newEditMode = !this.view.state.editMode;
             this.view.highLevelSetViewState({ editMode: newEditMode });
             if (newEditMode) {
@@ -356,7 +346,7 @@ export class AddFileControl extends leaflet.Control {
     addFileButton: HTMLAnchorElement;
 
     constructor(
-        options: any,
+        options: leaflet.ControlOptions,
         view: MapContainer,
         app: App,
         plugin: MapViewPlugin,
@@ -365,6 +355,7 @@ export class AddFileControl extends leaflet.Control {
         super(options);
         this.view = view;
         this.app = app;
+        this.plugin = plugin;
         this.settings = settings;
     }
 
@@ -376,7 +367,7 @@ export class AddFileControl extends leaflet.Control {
         return true;
     }
 
-    onAdd(map: leaflet.Map) {
+    onAdd(_map: leaflet.Map) {
         const div = leaflet.DomUtil.create(
             'div',
             'leaflet-bar leaflet-control',
@@ -491,15 +482,21 @@ export class AddFileControl extends leaflet.Control {
             return new Promise((resolve) => {
                 const fileInput = div.createEl('input');
                 fileInput.type = 'file';
-                fileInput.style.display = 'none';
+                fileInput.addClass('mv-hidden');
                 fileInput.accept = '.gpx,.kml,.geojson';
 
-                fileInput.addEventListener('change', async (event) => {
+                fileInput.addEventListener('change', (event) => {
                     const target = event.target as HTMLInputElement;
                     if (target.files && target.files.length > 0) {
                         const inputFile = target.files[0];
-                        const content = await inputFile.text();
-                        resolve([inputFile.name, content]);
+                        void inputFile
+                            .text()
+                            .then((content) => {
+                                resolve([inputFile.name, content]);
+                            })
+                            .catch(() => {
+                                resolve(null);
+                            });
                     } else {
                         resolve(null);
                     }
@@ -528,7 +525,7 @@ export class RoutingControl extends leaflet.Control {
     destinationButton: HTMLAnchorElement;
 
     constructor(
-        options: any,
+        options: leaflet.ControlOptions,
         view: MapContainer,
         app: App,
         plugin: MapViewPlugin,
@@ -541,7 +538,7 @@ export class RoutingControl extends leaflet.Control {
         this.settings = settings;
     }
 
-    onAdd(map: leaflet.Map) {
+    onAdd(_map: leaflet.Map) {
         const div = leaflet.DomUtil.create(
             'div',
             'leaflet-bar leaflet-control',
@@ -550,37 +547,46 @@ export class RoutingControl extends leaflet.Control {
         this.sourceButton = div.createEl('a', 'mv-icon-button');
         this.sourceButton.title = 'Select a routing source';
         this.sourceButton.appendChild(getIcon('flag'));
-        this.sourceButton.addEventListener('click', async (ev: MouseEvent) => {
-            const result = await getMarkerFromUser(
-                this.view.getState().mapCenter,
-                'Select a marker for routing',
-                this.app,
-                this.plugin,
-                this.settings,
-                [{ command: 'shift+enter', purpose: 'use without zoom & pan' }],
-            );
-            if (result) {
-                const [marker, ev] = result;
-                if (marker && marker instanceof FileMarker) {
-                    this.view.setRoutingSource(marker.location, marker.name);
-                    if (!ev.shiftKey) {
-                        const keepZoom = ev.shiftKey;
-                        this.view.goToSearchResult(
+        this.sourceButton.addEventListener('click', (_ev: MouseEvent) => {
+            void (async () => {
+                const result = await getMarkerFromUser(
+                    this.view.getState().mapCenter,
+                    'Select a marker for routing',
+                    this.app,
+                    this.plugin,
+                    this.settings,
+                    [
+                        {
+                            command: 'shift+enter',
+                            purpose: 'use without zoom & pan',
+                        },
+                    ],
+                );
+                if (result) {
+                    const [marker, ev] = result;
+                    if (marker && marker instanceof FileMarker) {
+                        this.view.setRoutingSource(
                             marker.location,
-                            this.view.display.routingSource,
-                            keepZoom,
+                            marker.name,
                         );
+                        if (!ev.shiftKey) {
+                            const keepZoom = ev.shiftKey;
+                            this.view.goToSearchResult(
+                                marker.location,
+                                this.view.display.routingSource,
+                                keepZoom,
+                            );
+                        }
                     }
                 }
-            }
+            })();
         });
 
         this.destinationButton = div.createEl('a', 'mv-icon-button');
         this.destinationButton.title = 'Select a routing destination';
         this.destinationButton.appendChild(getIcon('milestone'));
-        this.destinationButton.addEventListener(
-            'click',
-            async (ev: MouseEvent) => {
+        this.destinationButton.addEventListener('click', (ev: MouseEvent) => {
+            void (async () => {
                 if (
                     !this.view.display.routingSource &&
                     !this.view.lastRealTimeLocation
@@ -608,13 +614,13 @@ export class RoutingControl extends leaflet.Control {
                         menu.showAtMouseEvent(ev);
                     }
                 }
-            },
-        );
+            })();
+        });
 
         this.clearButton = div.createEl('a', 'mv-icon-button');
         this.clearButton.title = 'Clear all routing';
         this.clearButton.appendChild(getIcon('trash'));
-        this.clearButton.addEventListener('click', async (ev: MouseEvent) => {
+        this.clearButton.addEventListener('click', (_ev: MouseEvent) => {
             this.view.clearAllRouting(true);
         });
 

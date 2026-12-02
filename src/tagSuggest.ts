@@ -1,17 +1,17 @@
 import {
     App,
     Editor,
-    EditorSuggest,
     type EditorPosition,
-    TFile,
-    type EditorSuggestTriggerInfo,
+    EditorSuggest,
     type EditorSuggestContext,
+    type EditorSuggestTriggerInfo,
+    TFile,
 } from 'obsidian';
 
 import { matchInlineLocation } from 'src/fileMarker';
-import * as utils from 'src/utils';
-import { getAllTagNames } from 'src/pluginHelpers';
 import MapViewPlugin from 'src/main';
+import { getAllTagNames } from 'src/pluginHelpers';
+import * as utils from 'src/utils';
 
 class SuggestInfo {
     tagName: string;
@@ -29,7 +29,7 @@ export class TagSuggest extends EditorSuggest<SuggestInfo> {
     onTrigger(
         cursor: EditorPosition,
         editor: Editor,
-        file: TFile,
+        _file: TFile,
     ): EditorSuggestTriggerInfo | null {
         const line = editor.getLine(cursor.line);
         // Start by verifying that the current line has an inline location.
@@ -73,8 +73,7 @@ export class TagSuggest extends EditorSuggest<SuggestInfo> {
         el.setText(value.tagName);
     }
 
-    selectSuggestion(value: SuggestInfo, evt: MouseEvent | KeyboardEvent) {
-        const currentCursor = value.context.editor.getCursor();
+    selectSuggestion(value: SuggestInfo, _evt: MouseEvent | KeyboardEvent) {
         const linkResult = `tag:${value.tagName} `;
         value.context.editor.replaceRange(
             linkResult,

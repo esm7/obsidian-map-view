@@ -1,10 +1,9 @@
 import { LatLng, type PathOptions } from 'leaflet';
-import { type SplitDirection, Notice } from 'obsidian';
-import { type MapState, type LegacyMapState, mergeStates } from 'src/mapState';
-import type MapViewPlugin from 'src/main';
+import { Notice, type SplitDirection } from 'obsidian';
 import * as consts from 'src/consts';
+import type MapViewPlugin from 'src/main';
+import { type LegacyMapState, type MapState, mergeStates } from 'src/mapState';
 
-export type GeoHelperType = 'url' | 'commandline';
 export type LegacyOpenBehavior = 'samePane' | 'secondPane' | 'alwaysNew';
 export type OpenBehavior =
     | 'replaceCurrent'
@@ -61,10 +60,6 @@ export type PluginSettings = {
     autoAddLocationIfEmptyProperty: boolean;
     autoAddLocationExclude: string;
     fixFrontMatterOnPaste: boolean;
-    geoHelperPreferApp: boolean;
-    geoHelperType: GeoHelperType;
-    geoHelperCommand: string;
-    geoHelperUrl: string;
     tagForGeolocationNotes: string;
     handleGeolinksInNotes: boolean;
     handlePathEmbeds: boolean;
@@ -74,7 +69,7 @@ export type PluginSettings = {
     routingUrl: string;
     routingGraphHopperApiKey: string;
     routingGraphHopperProfiles: string;
-    routingGraphHopperExtra: any;
+    routingGraphHopperExtra: Record<string, unknown>;
     cacheAllTiles: boolean;
     offlineMaxTileAgeMonths: number;
     offlineMaxStorageGb: number;
@@ -82,8 +77,22 @@ export type PluginSettings = {
     handleGeoJsonCodeBlocks: boolean;
 };
 
+export type IconDetails = {
+    prefix?: string;
+    icon?: string;
+    markerColor?: string;
+    iconColor?: string;
+    shape?: string;
+    opacity?: number;
+    extraClasses?: string;
+    iconRotate?: number;
+    number?: string;
+    svg?: boolean;
+    [key: string]: unknown;
+};
+
 export type DepracatedFields = {
-    markerIcons?: Record<string, any>;
+    markerIcons?: Record<string, IconDetails>;
     markerIconRules?: MarkerIconRule[];
     tilesUrl?: string;
     chosenMapSource?: number;
@@ -138,7 +147,7 @@ export type MapControlsSections = {
 export type MarkerIconRule = {
     ruleName: string;
     preset: boolean;
-    iconDetails: any;
+    iconDetails: IconDetails;
 };
 
 export type IconBadgeOptions = {
@@ -152,7 +161,7 @@ export type IconBadgeOptions = {
 export type DisplayRule = {
     query: string;
     preset: boolean;
-    iconDetails?: any;
+    iconDetails?: IconDetails;
     pathOptions?: PathOptions;
     badgeOptions?: IconBadgeOptions;
 };
@@ -254,20 +263,20 @@ export const DEFAULT_SETTINGS: PluginSettings = {
     urlParsingRules: [
         {
             name: 'OpenStreetMap Show Address',
-            regExp: /https:\/\/www.openstreetmap.org\S*query=([0-9\.\-]+%2C[0-9\.\-]+)\S*/
+            regExp: /https:\/\/www.openstreetmap.org\S*query=([0-9.-]+%2C[0-9.-]+)\S*/
                 .source,
             ruleType: 'latLng',
             preset: true,
         },
         {
             name: 'Generic Lat,Lng',
-            regExp: /([0-9\.\-]+),\s*([0-9\.\-]+)/.source,
+            regExp: /([0-9.-]+),\s*([0-9.-]+)/.source,
             ruleType: 'latLng',
             preset: true,
         },
         {
             name: 'Geolocation Link',
-            regExp: /\[.*\]\(geo:([0-9\.\-]+),([0-9\.\-]+)\)/.source,
+            regExp: /\[.*\]\(geo:([0-9.-]+),([0-9.-]+)\)/.source,
             ruleType: 'latLng',
             preset: true,
         },
@@ -304,10 +313,6 @@ export const DEFAULT_SETTINGS: PluginSettings = {
     autoAddLocationIfEmptyProperty: true,
     autoAddLocationExclude: 'template',
     fixFrontMatterOnPaste: true,
-    geoHelperPreferApp: false,
-    geoHelperType: 'url',
-    geoHelperCommand: 'chrome',
-    geoHelperUrl: 'https://esm7.github.io/obsidian-geo-helper/',
     tagForGeolocationNotes: '',
     handleGeolinksInNotes: true,
     handlePathEmbeds: true,
@@ -333,7 +338,7 @@ export function convertLegacyMarkerIcons(
 ): boolean {
     if (settings.markerIcons) {
         settings.markerIconRules = [];
-        for (let key in settings.markerIcons) {
+        for (const key in settings.markerIcons) {
             const newRule: MarkerIconRule = {
                 ruleName: key,
                 preset: key === 'default',
@@ -397,6 +402,70 @@ export function convertLegacyDefaultState(
     return false;
 }
 
+export function getTileSubdomains(mapSourceUrl: string): string[] {
+    try {
+        const sanitized = mapSourceUrl
+            .trim()
+            .replace(/\{s\}/gi, '__sub__')
+            .replace(/\{[^}]+\}/g, '0');
+        const normalized = sanitized.startsWith('//')
+            ? `https:${sanitized}`
+            : sanitized;
+        const hostname = new URL(normalized).hostname
+            .toLowerCase()
+            .replace(/\.+$/, '');
+        const isGoogleHost =
+            /(?:^|\.)(?:google\.(?:com|cn|co\.[a-z]{2})|googleapis\.com)$/.test(
+                hostname,
+            );
+        if (isGoogleHost) {
+            if (hostname.startsWith('__sub__.')) {
+                return ['mt0', 'mt1', 'mt2', 'mt3'];
+            }
+            if (hostname.includes('__sub__')) {
+                return ['0', '1', '2', '3'];
+            }
+        }
+    } catch {
+        // Fall back to default subdomains for invalid or non-standard URLs.
+    }
+    return ['a', 'b', 'c'];
+}
+
+export function getTileAttribution(mapSourceUrl: string): string {
+    let hostname = '';
+    try {
+        const sanitized = mapSourceUrl.trim().replace(/\{[^}]+\}/g, 'a');
+        const normalizedUrl = sanitized.startsWith('//')
+            ? `https:${sanitized}`
+            : sanitized;
+        hostname = new URL(normalizedUrl).hostname
+            .toLowerCase()
+            .replace(/\.+$/, '');
+    } catch {
+        return '';
+    }
+    const matchesHost = (domain: string) =>
+        hostname === domain || hostname.endsWith(`.${domain}`);
+    if (
+        matchesHost('cartocdn.com') ||
+        matchesHost('cartodb.com') ||
+        matchesHost('carto.com')
+    ) {
+        return '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+    }
+    if (matchesHost('opentopomap.org')) {
+        return 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)';
+    }
+    if (matchesHost('openstreetmap.org')) {
+        return '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+    }
+    if (matchesHost('arcgisonline.com') || matchesHost('arcgis.com')) {
+        return 'Tiles &copy; <a href="https://www.esri.com/">Esri</a>';
+    }
+    return '';
+}
+
 export function removeLegacyPresets1(
     settings: PluginSettings & DepracatedFields,
 ): boolean {
@@ -420,14 +489,14 @@ export function removeLegacyPresets1(
 
 export function convertTagsToQueries(settings: PluginSettings): boolean {
     let changed = false;
-    let defaultState = settings.defaultState as LegacyMapState;
+    const defaultState = settings.defaultState as LegacyMapState;
     if (defaultState.tags && defaultState.tags.length > 0) {
         defaultState.query = defaultState.tags.join(' OR ');
         delete defaultState.tags;
         changed = true;
     }
-    for (let preset of settings.savedStates) {
-        let legacyPreset = preset as LegacyMapState;
+    for (const preset of settings.savedStates) {
+        const legacyPreset = preset as LegacyMapState;
         if (legacyPreset.tags && legacyPreset.tags.length > 0) {
             legacyPreset.query = legacyPreset.tags.join(' OR ');
             delete legacyPreset.tags;
@@ -439,7 +508,7 @@ export function convertTagsToQueries(settings: PluginSettings): boolean {
 
 export function convertUrlParsingRules1(settings: PluginSettings): boolean {
     let changed = false;
-    for (let rule of settings.urlParsingRules) {
+    for (const rule of settings.urlParsingRules) {
         const legacyRule = rule as LegacyUrlParsingRule;
         if (legacyRule.order) {
             rule.ruleType =
@@ -453,7 +522,9 @@ export function convertUrlParsingRules1(settings: PluginSettings): boolean {
 
 export function convertLegacyOpenBehavior(settings: PluginSettings): boolean {
     let changed = false;
-    const legacyMarkerClick = settings.markerClickBehavior as any;
+    const legacyMarkerClick = settings.markerClickBehavior as
+        | OpenBehavior
+        | LegacyOpenBehavior;
     if (legacyMarkerClick === 'samePane') {
         settings.markerClickBehavior = 'replaceCurrent';
         settings.markerCtrlClickBehavior = 'dedicatedPane';
@@ -608,5 +679,5 @@ export async function convertLegacySettings(
 
     completePartialSavedStates(settings);
 
-    if (changed) plugin.saveSettings();
+    if (changed) await plugin.saveSettings();
 }

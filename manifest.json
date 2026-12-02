@@ -4,5 +4,7 @@
     "version": "6.1.4",
     "minAppVersion": "1.11.4",
     "description": "An interactive map view.",
+    "author": "esm7",
+    "authorUrl": "https://github.com/esm7",
     "isDesktopOnly": false
 }

@@ -1,13 +1,13 @@
-import { App, TFile, TextComponent, PopoverSuggest, Scope } from 'obsidian';
+import { App, PopoverSuggest, Scope } from 'obsidian';
 
 import * as consts from 'src/consts';
-import {
-    matchByPosition,
-    getTagUnderCursor,
-    escapeDoubleQuotes,
-} from 'src/utils';
-import * as regex from 'src/regex';
 import MapViewPlugin from 'src/main';
+import * as regex from 'src/regex';
+import {
+    escapeDoubleQuotes,
+    getTagUnderCursor,
+    matchByPosition,
+} from 'src/utils';
 
 type Suggestion = {
     // What to show in the menu, and what to insert if textToInsert doesn't exist
@@ -36,7 +36,7 @@ export class QuerySuggest extends PopoverSuggest<Suggestion> {
     selection: Suggestion = null;
     lastSuggestions: Suggestion[];
     // Event handers that were registered, in the format of [name, lambda]
-    eventHandlers: [string, any][] = [];
+    eventHandlers: [string, EventListener][] = [];
 
     constructor(
         app: App,
@@ -50,14 +50,17 @@ export class QuerySuggest extends PopoverSuggest<Suggestion> {
     }
 
     open() {
+        const rect =
+            this.sourceElement.getClientRects()[0] ??
+            this.sourceElement.getBoundingClientRect();
+        if (!rect) return;
         this.suggestionsDiv = this.app.workspace.containerEl.createDiv({
-            cls: 'suggestion-container mod-search-suggestion',
+            cls: 'suggestion-container mod-search-suggestion mv-query-suggest',
         });
-        this.suggestionsDiv.style.position = 'fixed';
-        this.suggestionsDiv.style.top =
-            this.sourceElement.getClientRects()[0].bottom + 'px';
-        this.suggestionsDiv.style.left =
-            this.sourceElement.getClientRects()[0].left + 'px';
+        this.suggestionsDiv.setCssProps({
+            top: `${rect.bottom}px`,
+            left: `${rect.left}px`,
+        });
         const keyUp = () => {
             // We do this in keyup because we want the selection to update first
             this.doSuggestIfNeeded();
@@ -126,8 +129,10 @@ export class QuerySuggest extends PopoverSuggest<Suggestion> {
     }
 
     clear() {
-        while (this.suggestionsDiv.firstChild)
-            this.suggestionsDiv.removeChild(this.suggestionsDiv.firstChild);
+        if (this.suggestionsDiv) {
+            while (this.suggestionsDiv.firstChild)
+                this.suggestionsDiv.removeChild(this.suggestionsDiv.firstChild);
+        }
         this.selection = null;
         this.lastSuggestions = [];
     }
@@ -165,7 +170,7 @@ export class QuerySuggest extends PopoverSuggest<Suggestion> {
                         .toLowerCase()
                         .includes(noPound(tagQuery).toLowerCase()),
             );
-            let toReturn: Suggestion[] = [{ text: 'TAGS', group: true }];
+            const toReturn: Suggestion[] = [{ text: 'TAGS', group: true }];
             for (const tagName of allTagNames) {
                 toReturn.push({
                     text: tagName,
@@ -220,7 +225,7 @@ export class QuerySuggest extends PopoverSuggest<Suggestion> {
     ): Suggestion[] {
         const pathQuery = pathMatch[3] ?? pathMatch[4];
         const allPathNames = this.getAllPathNames(pathQuery);
-        let toReturn: Suggestion[] = [{ text: 'PATHS', group: true }];
+        const toReturn: Suggestion[] = [{ text: 'PATHS', group: true }];
         for (const pathName of allPathNames) {
             const escapedPathName = escapeDoubleQuotes(pathName);
             toReturn.push({
@@ -255,14 +260,15 @@ export class QuerySuggest extends PopoverSuggest<Suggestion> {
     }
 
     close() {
-        this.suggestionsDiv.remove();
+        this.suggestionsDiv?.remove();
         this.clear();
         for (const [eventName, handler] of this.eventHandlers)
             this.sourceElement.removeEventListener(eventName, handler);
+        this.eventHandlers = [];
     }
 
     updateSelection(newSelection: Suggestion) {
-        if (this.selection && this.selection.element) {
+        if (this.selection?.element) {
             this.selection.element.removeClass('is-selected');
         }
         if (!newSelection.group) {
@@ -315,7 +321,7 @@ export class QuerySuggest extends PopoverSuggest<Suggestion> {
 
     getAllPathNames(search: string): string[] {
         const allFiles = this.app.vault.getMarkdownFiles();
-        let toReturn: string[] = [];
+        const toReturn: string[] = [];
         for (const file of allFiles) {
             if (
                 !search ||

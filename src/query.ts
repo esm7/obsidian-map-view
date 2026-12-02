@@ -1,12 +1,10 @@
-import { App } from 'obsidian';
-import * as leaflet from 'leaflet';
-
-import * as regex from 'src/regex';
-import { isLayerLinkedFrom } from 'src/fileMarker';
-import { BaseGeoLayer } from 'src/baseGeoLayer';
-import { checkTagPatternMatch } from 'src/markerIcons';
-
 import * as parser from 'boon-js';
+import * as leaflet from 'leaflet';
+import { App } from 'obsidian';
+import { BaseGeoLayer } from 'src/baseGeoLayer';
+import { isLayerLinkedFrom } from 'src/fileMarker';
+import { checkTagPatternMatch } from 'src/markerIcons';
+import * as regex from 'src/regex';
 
 export class QueryNode {
     public nodeType: 'leaf' | 'and' | 'or' | 'not';
@@ -35,7 +33,7 @@ export class Query {
         // 2. Replace path:"abc def/ghi" by "path:abc def/dhi" because the parser doesn't like quotes as part of the words
         // 3. Same goes for linkedto:"", linkedfrom:"" and name:""
         // 4. Replace ["property":"value"] with single quotes to avoid parser complaints.
-        let newString = queryString
+        const newString = queryString
             .replace(regex.TAG_NAME_WITH_HEADER_AND_WILDCARD, '"tag:$1"')
             .replace(regex.PATH_QUERY_WITH_HEADER, '"path:$1"')
             .replace(regex.LINKEDTO_QUERY_WITH_HEADER, '"linkedto:$1"')
@@ -52,32 +50,34 @@ export class Query {
         const toBool = (s: string) => {
             return s === 'true';
         };
-        const toString = (b: boolean) => {
+        const boolToString = (b: boolean) => {
             return b ? 'true' : 'false';
         };
-        let booleanStack: string[] = [];
+        const booleanStack: string[] = [];
         for (const token of this.queryRpn) {
-            if (token.name === 'IDENTIFIER') {
+            const tokenName: string = token.name;
+            if (tokenName === 'IDENTIFIER') {
                 const result = this.testIdentifier(layer, token.value);
-                booleanStack.push(toString(result));
-            } else if (token.name === 'OPERATOR') {
-                let result;
+                booleanStack.push(boolToString(result));
+            } else if (tokenName === 'OPERATOR') {
                 if (token.value === 'NOT') {
-                    let arg1 = toBool(booleanStack.pop());
-                    booleanStack.push(toString(!arg1));
+                    const arg1 = toBool(booleanStack.pop());
+                    booleanStack.push(boolToString(!arg1));
                 } else if (token.value === 'OR') {
-                    let arg1 = toBool(booleanStack.pop());
-                    let arg2 = toBool(booleanStack.pop());
-                    booleanStack.push(toString(arg1 || arg2));
+                    const arg1 = toBool(booleanStack.pop());
+                    const arg2 = toBool(booleanStack.pop());
+                    booleanStack.push(boolToString(arg1 || arg2));
                 } else if (token.value === 'AND') {
-                    let arg1 = toBool(booleanStack.pop());
-                    let arg2 = toBool(booleanStack.pop());
-                    booleanStack.push(toString(arg1 && arg2));
+                    const arg1 = toBool(booleanStack.pop());
+                    const arg2 = toBool(booleanStack.pop());
+                    booleanStack.push(boolToString(arg1 && arg2));
                 } else {
-                    throw Error('Unsuppoted operator' + token.value);
+                    throw new Error('Unsuppoted operator' + token.value);
                 }
             } else {
-                throw Error('Unsupported token type:' + token);
+                throw new Error(
+                    'Unsupported token type:' + JSON.stringify(token),
+                );
             }
         }
         return toBool(booleanStack[0]);
@@ -161,9 +161,11 @@ export class Query {
                       : unit === 'ft'
                         ? radius * 0.3048
                         : radius;
-            const location = (layer as any).location as
-                | leaflet.LatLngExpression
-                | undefined;
+            const location =
+                'location' in layer
+                    ? (layer as { location?: leaflet.LatLngExpression })
+                          .location
+                    : undefined;
             if (!location) return false;
             return (
                 leaflet.latLng(lat, lng).distanceTo(location) <= radiusMeters
@@ -189,15 +191,18 @@ export class Query {
             const [isExactQuery, propertyQuery] = unquote(propertyQueryRaw);
 
             const fileCache = this.app.metadataCache.getFileCache(layer.file);
-            let propertyValues: string[] = [];
+            const frontmatter = fileCache?.frontmatter as
+                | Record<string, unknown>
+                | undefined;
+            let propertyValues: unknown[] = [];
             if (isExactName) {
-                const property = fileCache.frontmatter?.[propertyName];
+                const property: unknown = frontmatter?.[propertyName];
                 if (typeof property !== 'undefined')
                     propertyValues = [property];
-            } else {
-                propertyValues = Object.keys(fileCache.frontmatter)
+            } else if (frontmatter) {
+                propertyValues = Object.keys(frontmatter)
                     .filter((k) => k.includes(propertyName))
-                    .map((k) => fileCache.frontmatter[k]);
+                    .map((k) => frontmatter[k]);
             }
 
             // Allow searching for the existence of a property via a blank value.
@@ -220,9 +225,11 @@ export function normalizePropertyValues(value: unknown): string[] {
     if (Array.isArray(value)) return value.flatMap(normalizePropertyValues);
     if (value === null) return ['null'];
     if (typeof value === 'string') return [value.toLowerCase()];
-    if (['boolean', 'number'].includes(typeof value))
-        return [value.toString().toLowerCase()];
-    throw new Error('Cannot coerce property: ' + value);
+    if (typeof value === 'boolean' || typeof value === 'number')
+        return [String(value).toLowerCase()];
+    throw new Error(
+        'Cannot coerce property: ' + (JSON.stringify(value) ?? typeof value),
+    );
 }
 
 // Return whether the given string was quoted, and the unquoted value.

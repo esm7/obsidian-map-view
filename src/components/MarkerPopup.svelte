@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from 'svelte';
     import MapViewPlugin from '../main';
-    import { App, getIcon, Component, MarkdownRenderer } from 'obsidian';
+    import { App, setIcon, Component, MarkdownRenderer } from 'obsidian';
     import { type PluginSettings } from '../settings';
     import { MapContainer } from '../mapContainer';
     import { BaseGeoLayer } from '../baseGeoLayer';
@@ -39,8 +39,6 @@
         doClose: () => void;
     }>();
 
-    const mapHeight = view.display.mapDiv.clientHeight;
-
     let header = $state('');
     let subHeader = $state('');
 
@@ -48,12 +46,26 @@
     let showPreview: boolean = $state(false);
     let showElevation: boolean = $state(false);
 
+    function lucideIcon(node: HTMLElement, name: string) {
+        setIcon(node, name);
+        return {
+            update(next: string) {
+                node.empty();
+                setIcon(node, next);
+            },
+        };
+    }
+
     init();
 
     let previewDiv: HTMLDivElement = $state();
     let elevationCanvas: HTMLCanvasElement = $state();
+    let previewComponent: Component | null = null;
+    let elevationChart: Chart | null = null;
+    let isMounted = true;
 
     function init() {
+        const mapHeight = view.display.mapDiv.clientHeight;
         const showLinkSetting = settings.showLinkNameInPopup;
         showPreview =
             settings.showNotePreview &&
@@ -90,23 +102,34 @@
         settings: PluginSettings,
         app: App,
     ) {
-        let snippet = '';
+        if (previewComponent) {
+            previewComponent.unload();
+            previewComponent = null;
+        }
+        element.empty();
         if (layer instanceof FileMarker) {
             const content = await app.vault.read(layer.file);
-            snippet = extractSnippet(content, 15, layer.fileLine);
+            if (!isMounted || !element.isConnected) return;
+            const snippet = extractSnippet(content, 15, layer.fileLine);
+            if (snippet) {
+                previewComponent = new Component();
+                previewComponent.load();
+                await MarkdownRenderer.render(
+                    app,
+                    snippet,
+                    element,
+                    layer.file.path,
+                    previewComponent,
+                );
+            }
         } else if (layer instanceof FloatingMarker) {
-            snippet = layer.description;
+            if (layer.description) {
+                element.setText(layer.description);
+            }
         } else if (layer instanceof GeoJsonLayer) {
-            snippet = layer.text;
-        }
-        if (snippet) {
-            MarkdownRenderer.render(
-                app,
-                snippet,
-                element,
-                layer.file.path,
-                new Component(),
-            );
+            if (layer.text) {
+                element.setText(layer.text);
+            }
         }
     }
 
@@ -169,7 +192,10 @@
                 },
             },
         };
-        new Chart(elevationCanvas, chartConfig);
+        if (elevationChart) {
+            elevationChart.destroy();
+        }
+        elevationChart = new Chart(elevationCanvas, chartConfig);
     }
 
     /**
@@ -215,14 +241,31 @@
         }
     }
 
-    onMount(async () => {
-        if (showPreview) {
-            await createNotePreview(layer, previewDiv, settings, app);
-            scrollPopupToHighlight(previewDiv);
-        }
-        if (showElevation) {
-            await createElevationGraph(elevationCanvas);
-        }
+    onMount(() => {
+        isMounted = true;
+        void (async () => {
+            if (showPreview && previewDiv) {
+                await createNotePreview(layer, previewDiv, settings, app);
+                if (isMounted && previewDiv) {
+                    scrollPopupToHighlight(previewDiv);
+                }
+            }
+            if (isMounted && showElevation && elevationCanvas) {
+                await createElevationGraph(elevationCanvas);
+            }
+        })();
+
+        return () => {
+            isMounted = false;
+            if (previewComponent) {
+                previewComponent.unload();
+                previewComponent = null;
+            }
+            if (elevationChart) {
+                elevationChart.destroy();
+                elevationChart = null;
+            }
+        };
     });
 
     function openMenu(ev: MouseEvent) {
@@ -232,7 +275,7 @@
                 new MouseEvent('contextmenu', {
                     bubbles: true,
                     cancelable: true,
-                    view: window,
+                    view: ev.view ?? activeWindow,
                     button: 2,
                     buttons: 2,
                     clientX: ev.clientX,
@@ -271,17 +314,23 @@
         </div>
         <div class="top-right-controls">
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="button clickable" onclick={openNote}>
-                {@html getIcon('external-link').outerHTML}
-            </div>
+            <div
+                class="button clickable"
+                onclick={openNote}
+                use:lucideIcon={'external-link'}
+            ></div>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="button clickable" onclick={openMenu}>
-                {@html getIcon('ellipsis-vertical').outerHTML}
-            </div>
+            <div
+                class="button clickable"
+                onclick={openMenu}
+                use:lucideIcon={'ellipsis-vertical'}
+            ></div>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="button clickable" onclick={doClose()}>
-                {@html getIcon('x').outerHTML}
-            </div>
+            <div
+                class="button clickable"
+                onclick={doClose}
+                use:lucideIcon={'x'}
+            ></div>
         </div>
     </div>
     {#if showPreview}

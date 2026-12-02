@@ -1,14 +1,15 @@
-import { describe, it, expect } from 'vitest';
 import * as leaflet from 'leaflet';
 import {
-    copyState,
-    mergeStates,
     areStatesEqual,
-    stateToRawObject,
-    stateFromParsedUrl,
+    copyState,
     getCodeBlock,
     type MapState,
+    mergeStates,
+    stateFromParsedUrl,
+    stateToRawObject,
+    stateToUrl,
 } from 'src/mapState';
+import { describe, expect, it } from 'vitest';
 
 function baseState(): MapState {
     return {
@@ -139,6 +140,38 @@ describe('stateToRawObject', () => {
         const sWithHeight = { ...baseState(), embeddedHeight: 400 };
         const rawWithHeight = stateToRawObject(sWithHeight);
         expect(rawWithHeight.embeddedHeight).toBe(400);
+    });
+});
+
+describe('stateToUrl', () => {
+    it('encodes spaces as %20 instead of + so Obsidian URI handlers decode queries cleanly', () => {
+        const s = {
+            ...baseState(),
+            name: 'My Map View',
+            query: 'tag:#a AND tag:#b',
+        };
+        const encoded = stateToUrl(s);
+        expect(encoded).toContain('query=tag%3A%23a%20AND%20tag%3A%23b');
+        expect(encoded).toContain('name=My%20Map%20View');
+        expect(encoded).not.toContain('+');
+    });
+
+    it('preserves literal plus signs as %2B and round-trips via decodeURIComponent', () => {
+        const s = {
+            ...baseState(),
+            name: 'A + B',
+            query: 'tag:#foo AND name:"x + y"',
+        };
+        const encoded = stateToUrl(s);
+        expect(encoded).toContain('name=A%20%2B%20B');
+        const params: Record<string, string> = {};
+        for (const pair of encoded.split('&')) {
+            const [k, v] = pair.split('=');
+            params[decodeURIComponent(k)] = decodeURIComponent(v);
+        }
+        const parsed = stateFromParsedUrl(params);
+        expect(parsed.name).toBe('A + B');
+        expect(parsed.query).toBe('tag:#foo AND name:"x + y"');
     });
 });
 

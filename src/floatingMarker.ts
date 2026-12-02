@@ -23,7 +23,7 @@ export class FloatingMarker extends BaseGeoLayer {
      * @param file The file the pin comes from
      * @param location The geolocation
      */
-    constructor(file: TFile, existingMarker: leaflet.Marker) {
+    constructor(file: TFile, _existingMarker: leaflet.Marker) {
         super(file);
         this.layerType = 'floatingMarker';
         this.generateId();

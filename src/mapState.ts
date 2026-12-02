@@ -1,5 +1,4 @@
 import * as leaflet from 'leaflet';
-import queryString from 'query-string';
 import type { ViewSettings } from './mapContainer';
 
 /** Represents a logical state of the map, in separation from the map display */
@@ -49,7 +48,7 @@ export function mergeStates(
     return structuredClone({ ...state1, ...clearedState });
 }
 
-const xor = (a: any, b: any) => (a && !b) || (!a && b);
+const xor = (a: unknown, b: unknown): boolean => Boolean(a) !== Boolean(b);
 
 /*
  * Returns whether the two points represent different states *with regard to the given map*.
@@ -113,34 +112,78 @@ export function stateToRawObject(state: MapState) {
 }
 
 export function stateToUrl(state: MapState) {
-    return queryString.stringify(stateToRawObject(state));
+    const params = new URLSearchParams();
+    const raw = stateToRawObject(state);
+    for (const key of Object.keys(raw).sort()) {
+        const value = raw[key as keyof typeof raw];
+        if (value !== undefined && value !== null) {
+            params.set(key, String(value));
+        }
+    }
+    return params.toString().replace(/\+/g, '%20');
 }
 
-export function stateFromParsedUrl(obj: any) {
+function parseOptionalInt(value: unknown): number | null {
+    if (typeof value === 'number')
+        return Number.isNaN(value) ? null : Math.trunc(value);
+    if (typeof value === 'string' && value.length > 0) {
+        const parsed = parseInt(value, 10);
+        return Number.isNaN(parsed) ? null : parsed;
+    }
+    return null;
+}
+
+function parseOptionalFloat(value: unknown): number | null {
+    if (typeof value === 'number') return Number.isNaN(value) ? null : value;
+    if (typeof value === 'string' && value.length > 0) {
+        const parsed = parseFloat(value);
+        return Number.isNaN(parsed) ? null : parsed;
+    }
+    return null;
+}
+
+function parseOptionalBoolean(value: unknown): boolean | undefined {
+    if (typeof value === 'boolean') return value;
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return undefined;
+}
+
+export function stateFromParsedUrl(obj: Record<string, unknown>): MapState {
+    const lat = parseOptionalFloat(obj?.centerLat);
+    const lng = parseOptionalFloat(obj?.centerLng);
+    const embeddedHeight = parseOptionalInt(obj?.embeddedHeight);
+    const markerLabels =
+        obj?.markerLabels === 'off' ||
+        obj?.markerLabels === 'left' ||
+        obj?.markerLabels === 'right'
+            ? obj.markerLabels
+            : undefined;
     return {
-        name: obj.name,
-        mapZoom: obj.mapZoom ? parseInt(obj.mapZoom) : null,
+        name: typeof obj?.name === 'string' ? obj.name : undefined,
+        mapZoom: obj?.mapZoom ? parseOptionalInt(obj.mapZoom) : null,
         mapCenter:
-            obj.centerLat && obj.centerLng
-                ? new leaflet.LatLng(
-                      parseFloat(obj.centerLat),
-                      parseFloat(obj.centerLng),
-                  )
+            lat !== null &&
+            lng !== null &&
+            !Number.isNaN(lat) &&
+            !Number.isNaN(lng)
+                ? new leaflet.LatLng(lat, lng)
                 : null,
-        query: obj.query,
+        query: typeof obj?.query === 'string' ? obj.query : undefined,
         chosenMapSource:
-            obj.chosenMapSource != null ? parseInt(obj.chosenMapSource) : null,
-        autoFit: obj?.autoFit,
-        lock: obj?.lock,
+            obj?.chosenMapSource != null
+                ? parseOptionalInt(obj.chosenMapSource)
+                : null,
+        autoFit: parseOptionalBoolean(obj?.autoFit),
+        lock: parseOptionalBoolean(obj?.lock),
         showLinks:
-            obj.showLinks != null
+            obj?.showLinks != null
                 ? obj.showLinks === 'true' || obj.showLinks === true
                 : false,
-        linkColor: obj?.linkColor,
-        markerLabels: obj?.markerLabels,
-        ...(obj.embeddedHeight && {
-            embeddedHeight: parseInt(obj.embeddedHeight),
-        }),
+        linkColor:
+            typeof obj?.linkColor === 'string' ? obj.linkColor : undefined,
+        markerLabels,
+        ...(embeddedHeight ? { embeddedHeight } : {}),
     } as MapState;
 }
 

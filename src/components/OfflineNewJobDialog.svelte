@@ -13,7 +13,7 @@
     }>();
 
     const MAX_TILES_TO_DOWNLOAD = 1000000;
-    let displayedZoom = $state(map.getZoom());
+    const displayedZoom = untrack(() => map.getZoom());
     const MIN_ALLOWED_ZOOM = Math.min(6, displayedZoom);
     const MAX_ALLOWED_ZOOM = Math.max(20, displayedZoom);
     let minZoom = $state(displayedZoom - 1);

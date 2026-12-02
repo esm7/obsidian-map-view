@@ -1,6 +1,6 @@
 <script lang="ts">
     import { SimpleInputSuggest } from '../simpleInputSuggest';
-    import { onMount } from 'svelte';
+    import { onMount, untrack } from 'svelte';
     import { App } from 'obsidian';
 
     let { label, description, existingText, close, onOk, suggestions, app } =
@@ -15,7 +15,7 @@
             app: App | undefined;
         }>();
 
-    let text = $state(existingText);
+    let text = $state(untrack(() => existingText));
     let inputComponent: HTMLInputElement;
 
     function handleSubmit(event: Event) {

@@ -1,13 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import * as leaflet from 'leaflet';
 import { getAllTags } from 'obsidian';
+import { verifyLocation } from 'src/baseGeoLayer';
 import {
-    getMarkersFromFileContent,
     getFrontMatterLocation,
+    getMarkersFromFileContent,
     matchInlineLocation,
 } from 'src/fileMarker';
-import { verifyLocation } from 'src/baseGeoLayer';
-import * as leaflet from 'leaflet';
 import type { PluginSettings } from 'src/settings';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeApp, makeFile } from './testHelpers';
 
 // Mock getAllTags from obsidian so tests can control file-level tags per-test.

@@ -1,14 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { GeoJSON } from 'geojson';
-
 import {
-    GeoJsonLayer,
-    convertToGeoJson,
     buildGeoJsonLayers,
+    convertToGeoJson,
     editGeoJson,
+    GeoJsonLayer,
 } from 'src/geojsonLayer';
 import type MapViewPlugin from 'src/main';
 import type { PluginSettings } from 'src/settings';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeApp, makeFile } from './testHelpers';
 
 // Mock obsidian so getAllTags (used inside hasFrontMatterLocations via utils) is controllable
@@ -257,6 +256,55 @@ describe('convertToGeoJson', () => {
     it('returns null for unknown extension', () => {
         const result = convertToGeoJson('anything', 'xyz');
         expect(result).toBeNull();
+    });
+
+    it('strips a leading UTF-8 BOM before parsing GPX, KML, and GeoJSON', () => {
+        const gpxResult = convertToGeoJson(
+            `\uFEFF${MINIMAL_GPX}`,
+            'gpx',
+        ) as any;
+        expect(gpxResult).not.toBeNull();
+        expect(gpxResult.type).toBe('FeatureCollection');
+        expect(gpxResult.features.length).toBeGreaterThan(0);
+
+        const kmlResult = convertToGeoJson(
+            `\uFEFF${MINIMAL_KML}`,
+            'kml',
+        ) as any;
+        expect(kmlResult).not.toBeNull();
+        expect(kmlResult.type).toBe('FeatureCollection');
+
+        const jsonResult = convertToGeoJson(
+            `\uFEFF${JSON.stringify(POINT_GEOJSON)}`,
+            'geojson',
+        ) as any;
+        expect(jsonResult).not.toBeNull();
+        expect(jsonResult.type).toBe('Feature');
+    });
+
+    it('recovers from unescaped ampersands in GPX/KML XML', () => {
+        const gpxWithAmp = MINIMAL_GPX.replace(
+            '<name>Test Track</name>',
+            '<name>Rock & Roll Trail</name>',
+        );
+        const result = convertToGeoJson(gpxWithAmp, 'gpx') as any;
+        expect(result).not.toBeNull();
+        expect(result.type).toBe('FeatureCollection');
+        expect(result.features[0]?.properties?.name).toBe('Rock & Roll Trail');
+    });
+
+    it('logs a console.warn and returns null for malformed GPX XML', () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const result = convertToGeoJson('<gpx><unclosed></gpx>', 'gpx');
+            expect(result).toBeNull();
+            expect(warnSpy).toHaveBeenCalledWith(
+                expect.stringContaining('error parsing GPX XML'),
+                expect.any(String),
+            );
+        } finally {
+            warnSpy.mockRestore();
+        }
     });
 });
 
