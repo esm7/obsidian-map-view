@@ -1,26 +1,24 @@
 import {
     App,
-    TextComponent,
-    PluginSettingTab,
-    TextAreaComponent,
-    Setting,
     DropdownComponent,
+    Notice,
+    PluginSettingTab,
+    Setting,
+    type SplitDirection,
+    TextComponent,
 } from 'obsidian';
-
-import MapViewPlugin from 'src/main';
-import {
-    type OpenBehavior,
-    type UrlParsingRuleType,
-    type UrlParsingContentType,
-    type GeoHelperType,
-    type LinkNamePopupBehavior,
-    type DisplayRule,
-    DEFAULT_SETTINGS,
-} from 'src/settings';
 import { BaseMapView } from 'src/baseMapView';
 import * as consts from 'src/consts';
 import { DEFAULT_MAX_TILE_ZOOM, MAX_ZOOM } from 'src/consts';
+import MapViewPlugin from 'src/main';
 import { openManagerDialog } from 'src/offlineTiles.svelte';
+import {
+    DEFAULT_SETTINGS,
+    type LinkNamePopupBehavior,
+    type OpenBehavior,
+    type UrlParsingContentType,
+    type UrlParsingRuleType,
+} from 'src/settings';
 import { SvelteModal } from 'src/svelte';
 import DisplayRules from './components/DisplayRules.svelte';
 
@@ -34,13 +32,9 @@ export class SettingsTab extends PluginSettingTab {
     }
 
     display(): void {
-        let { containerEl } = this;
+        const { containerEl } = this;
 
         containerEl.empty();
-
-        containerEl.createEl('h2', {
-            text: 'Settings for the map view plugin.',
-        });
 
         new Setting(containerEl)
             .setName('Pre-load markers and paths')
@@ -103,16 +97,22 @@ export class SettingsTab extends PluginSettingTab {
                         this.plugin.settings.searchProvider = value;
                         await this.plugin.saveSettings();
                         this.refreshPluginOnHide = true;
-                        osmUser.settingEl.style.display =
-                            value === 'osm' ? '' : 'none';
-                        apiKeyControl.settingEl.style.display =
-                            value === 'google' ? '' : 'none';
-                        googlePlacesControl.settingEl.style.display =
-                            this.plugin.settings.searchProvider === 'google'
-                                ? ''
-                                : 'none';
-                        googlePlacesDataFields.settingEl.style.display =
-                            googlePlacesControl.settingEl.style.display;
+                        osmUser.settingEl.toggleClass(
+                            'mv-hidden',
+                            value !== 'osm',
+                        );
+                        apiKeyControl.settingEl.toggleClass(
+                            'mv-hidden',
+                            value !== 'google',
+                        );
+                        googlePlacesControl.settingEl.toggleClass(
+                            'mv-hidden',
+                            this.plugin.settings.searchProvider !== 'google',
+                        );
+                        googlePlacesDataFields.settingEl.toggleClass(
+                            'mv-hidden',
+                            this.plugin.settings.searchProvider !== 'google',
+                        );
                     });
             });
 
@@ -127,14 +127,15 @@ export class SettingsTab extends PluginSettingTab {
                     .onChange(async (value) => {
                         this.plugin.settings.osmUser = value;
                         await this.plugin.saveSettings();
-                        component.inputEl.style.borderColor = value
-                            ? ''
-                            : 'red';
+                        component.inputEl.toggleClass(
+                            'mv-setting-input-error',
+                            !value,
+                        );
                     });
-                component.inputEl.style.borderColor = this.plugin.settings
-                    .osmUser
-                    ? ''
-                    : 'red';
+                component.inputEl.toggleClass(
+                    'mv-setting-input-error',
+                    !this.plugin.settings.osmUser,
+                );
             });
 
         const pluginDataPath = `${this.app.vault.configDir}/plugins/${this.plugin.manifest.id}/data.json`;
@@ -152,16 +153,17 @@ export class SettingsTab extends PluginSettingTab {
                     .onChange(async (value) => {
                         this.plugin.settings.geocodingApiKey = value;
                         await this.plugin.saveSettings();
-                        component.inputEl.style.borderColor = value
-                            ? ''
-                            : 'red';
+                        component.inputEl.toggleClass(
+                            'mv-setting-input-error',
+                            !value,
+                        );
                     });
-                component.inputEl.style.borderColor = this.plugin.settings
-                    .geocodingApiKey
-                    ? ''
-                    : 'red';
+                component.inputEl.toggleClass(
+                    'mv-setting-input-error',
+                    !this.plugin.settings.geocodingApiKey,
+                );
             });
-        let googlePlacesControl = new Setting(containerEl)
+        const googlePlacesControl = new Setting(containerEl)
             .setName('Use Google Places for searches')
             .setDesc(
                 'Use Google Places API instead of Google Geocoding to get higher-quality results. Your API key must have a specific "Google Places (New)" permission turned on! See the plugin documentation for more details.',
@@ -177,7 +179,7 @@ export class SettingsTab extends PluginSettingTab {
                         await this.plugin.saveSettings();
                     });
             });
-        let googlePlacesDataFields = new Setting(containerEl)
+        const googlePlacesDataFields = new Setting(containerEl)
             .setName('Google Places data fields to query')
             .setDesc(
                 'To use Places API templates (see the documentation -- i.e. "googleMapsPlaceData.place_id"), enlist here the fields you are interested to query, separated by commas, e.g. place_id,business_status.',
@@ -190,19 +192,27 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: string) => {
                         this.plugin.settings.googlePlacesDataFields = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
 
         // Display the user or API key control only if the search provider requires it
-        osmUser.settingEl.style.display =
-            this.plugin.settings.searchProvider === 'osm' ? '' : 'none';
-        apiKeyControl.settingEl.style.display =
-            this.plugin.settings.searchProvider === 'google' ? '' : 'none';
-        googlePlacesControl.settingEl.style.display =
-            this.plugin.settings.searchProvider === 'google' ? '' : 'none';
-        googlePlacesDataFields.settingEl.style.display =
-            googlePlacesControl.settingEl.style.display;
+        osmUser.settingEl.toggleClass(
+            'mv-hidden',
+            this.plugin.settings.searchProvider !== 'osm',
+        );
+        apiKeyControl.settingEl.toggleClass(
+            'mv-hidden',
+            this.plugin.settings.searchProvider !== 'google',
+        );
+        googlePlacesControl.settingEl.toggleClass(
+            'mv-hidden',
+            this.plugin.settings.searchProvider !== 'google',
+        );
+        googlePlacesDataFields.settingEl.toggleClass(
+            'mv-hidden',
+            this.plugin.settings.searchProvider !== 'google',
+        );
         new Setting(containerEl)
             .setName('Search delay while typing')
             .setDesc(
@@ -218,7 +228,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: number) => {
                         this.plugin.settings.searchDelayMs = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
 
@@ -235,7 +245,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: string) => {
                         this.plugin.settings.newNoteNameFormat = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -246,7 +256,7 @@ export class SettingsTab extends PluginSettingTab {
                     .setValue(this.plugin.settings.newNotePath || '')
                     .onChange(async (value: string) => {
                         this.plugin.settings.newNotePath = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -259,7 +269,7 @@ export class SettingsTab extends PluginSettingTab {
                     .setValue(this.plugin.settings.newNoteTemplate || '')
                     .onChange(async (value: string) => {
                         this.plugin.settings.newNoteTemplate = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -277,7 +287,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: number) => {
                         this.plugin.settings.maxClusterRadiusPixels = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -341,7 +351,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: string) => {
                         this.plugin.settings.queryForFollowActiveNote = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -357,7 +367,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: boolean) => {
                         this.plugin.settings.fixFrontMatterOnPaste = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -373,7 +383,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: string) => {
                         this.plugin.settings.frontMatterKey = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -386,7 +396,7 @@ export class SettingsTab extends PluginSettingTab {
                     .setValue(this.plugin.settings.tagForGeolocationNotes ?? '')
                     .onChange(async (value: string) => {
                         this.plugin.settings.tagForGeolocationNotes = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
 
@@ -579,7 +589,7 @@ export class SettingsTab extends PluginSettingTab {
                     .setValue(getValue() || 'samePane')
                     .onChange(async (value: OpenBehavior) => {
                         setValue(value);
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         };
@@ -679,16 +689,26 @@ export class SettingsTab extends PluginSettingTab {
                         this.plugin.settings.newPaneSplitDirection ||
                             'horizontal',
                     )
-                    .onChange(async (value: any) => {
+                    .onChange(async (value: SplitDirection) => {
                         this.plugin.settings.newPaneSplitDirection = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
 
-        const mapSources = new Setting(containerEl)
+        const mapSourcesDesc = createFragment((fragment) => {
+            fragment.appendText(
+                'Change and switch between sources for map tiles. An optional dark mode URL can be defined for each source. If no such URL is defined and dark mode is used, the map colors are reverted. See ',
+            );
+            fragment.createEl('a', {
+                text: 'the documentation',
+                href: 'https://esm7.github.io/obsidian-map-view/map-sources',
+            });
+            fragment.appendText(' for more details.');
+        });
+        new Setting(containerEl)
             .setHeading()
-            .setName('Map Sources');
-        mapSources.descEl.innerHTML = `Change and switch between sources for map tiles. An optional dark mode URL can be defined for each source. If no such URL is defined and dark mode is used, the map colors are reverted. See <a href="https://esm7.github.io/obsidian-map-view/map-sources">the documentation</a> for more details.`;
+            .setName('Map Sources')
+            .setDesc(mapSourcesDesc);
 
         let mapSourcesDiv: HTMLDivElement = null;
         new Setting(containerEl).addButton((component) =>
@@ -745,13 +765,34 @@ export class SettingsTab extends PluginSettingTab {
         parsingRulesDiv = containerEl.createDiv();
         this.refreshUrlParsingRules(parsingRulesDiv);
 
-        const iconRulesHeading = new Setting(containerEl)
+        const iconRulesDesc = createFragment((fragment) => {
+            fragment.appendText(
+                'Customize map markers by note tags. Refer to ',
+            );
+            fragment.createEl('a', {
+                text: 'Font Awesome',
+                href: 'https://fontawesome.com/',
+            });
+            fragment.appendText(' for icon names or use ');
+            fragment.createEl('a', {
+                text: 'emojis',
+                href: 'https://emojipedia.org',
+            });
+            fragment.appendText(', and see ');
+            fragment.createEl('a', {
+                text: 'here',
+                href: 'https://github.com/coryasilva/Leaflet.ExtraMarkers#properties',
+            });
+            fragment.appendText(' for the other properties.');
+            fragment.createEl('br');
+            fragment.appendText(
+                'The rules override each other, starting from the default. Refer to the plugin documentation for more details.',
+            );
+        });
+        new Setting(containerEl)
             .setHeading()
-            .setName('Marker & Path Display Rules');
-        iconRulesHeading.descEl.innerHTML = `Customize map markers by note tags.
-			Refer to <a href="https://fontawesome.com/">Font Awesome</a> for icon names or use <a href="https://emojipedia.org">emojis</a>, and see <a href="https://github.com/coryasilva/Leaflet.ExtraMarkers#properties">here</a> for the other properties.
-			<br>The rules override each other, starting from the default. Refer to the plugin documentation for more details.
-		`;
+            .setName('Marker & Path Display Rules')
+            .setDesc(iconRulesDesc);
 
         new Setting(containerEl).addButton((component) =>
             component
@@ -819,7 +860,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: string) => {
                         this.plugin.settings.routingUrl = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -834,7 +875,7 @@ export class SettingsTab extends PluginSettingTab {
                     .setValue(this.plugin.settings.routingGraphHopperApiKey)
                     .onChange(async (value: string) => {
                         this.plugin.settings.routingGraphHopperApiKey = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -847,7 +888,7 @@ export class SettingsTab extends PluginSettingTab {
                     .setValue(this.plugin.settings.routingGraphHopperProfiles)
                     .onChange(async (value: string) => {
                         this.plugin.settings.routingGraphHopperProfiles = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
         new Setting(containerEl)
@@ -901,7 +942,7 @@ export class SettingsTab extends PluginSettingTab {
                             this.plugin.settings,
                             mapView.mapContainer,
                         );
-                    else alert('This requires an open Map View.');
+                    else new Notice('This requires an open Map View.');
                 });
             });
         new Setting(containerEl)
@@ -957,7 +998,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value) => {
                         const numValue = parseFloat(value);
-                        if (!isNaN(numValue) && numValue >= 0) {
+                        if (!Number.isNaN(numValue) && numValue >= 0) {
                             this.plugin.settings.offlineMaxStorageGb = numValue;
                             await this.plugin.saveSettings();
                         }
@@ -965,9 +1006,9 @@ export class SettingsTab extends PluginSettingTab {
             });
 
         const gpsTitle = new Setting(containerEl).setHeading().setName('GPS');
-        const warningFragment = document.createDocumentFragment();
-        const warningText = warningFragment.createDiv();
-        warningText.innerHTML = 'Requires location permissions.';
+        const warningFragment = createFragment((fragment) => {
+            fragment.createDiv({ text: 'Requires location permissions.' });
+        });
         gpsTitle.setDesc(warningFragment);
         new Setting(containerEl)
             .setName('Enable GPS support')
@@ -1014,7 +1055,7 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: string) => {
                         this.plugin.settings.autoAddLocationExclude = value;
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
 
@@ -1039,7 +1080,7 @@ export class SettingsTab extends PluginSettingTab {
     hide() {
         if (this.refreshPluginOnHide) {
             const mapView = this.findMapView();
-            if (mapView) mapView.mapContainer.refreshMap();
+            if (mapView) void mapView.mapContainer.refreshMap();
         }
     }
 
@@ -1054,7 +1095,7 @@ export class SettingsTab extends PluginSettingTab {
     }
 
     refreshMapSourceSettings(containerEl: HTMLElement) {
-        containerEl.innerHTML = '';
+        containerEl.empty();
         for (const setting of this.plugin.settings.mapSources) {
             const controls = new Setting(containerEl)
                 .addText((component) => {
@@ -1065,7 +1106,8 @@ export class SettingsTab extends PluginSettingTab {
                             setting.name = value;
                             this.refreshPluginOnHide = true;
                             await this.plugin.saveSettings();
-                        }).inputEl.style.width = '10em';
+                        })
+                        .inputEl.addClass('mv-setting-input-medium');
                 })
                 .addText((component) => {
                     component
@@ -1085,7 +1127,8 @@ export class SettingsTab extends PluginSettingTab {
                             setting.urlDark = value;
                             this.refreshPluginOnHide = true;
                             await this.plugin.saveSettings();
-                        }).inputEl.style.width = '10em';
+                        })
+                        .inputEl.addClass('mv-setting-input-medium');
                 })
                 .addText((component) => {
                     component
@@ -1103,7 +1146,8 @@ export class SettingsTab extends PluginSettingTab {
                                 this.refreshPluginOnHide = true;
                                 await this.plugin.saveSettings();
                             }
-                        }).inputEl.style.width = '3em';
+                        })
+                        .inputEl.addClass('mv-setting-input-short');
                 });
             if (!setting.preset)
                 controls.addButton((component) =>
@@ -1114,13 +1158,12 @@ export class SettingsTab extends PluginSettingTab {
                         this.refreshMapSourceSettings(containerEl);
                     }),
                 );
-            controls.settingEl.style.padding = '5px';
-            controls.settingEl.style.borderTop = 'none';
+            controls.settingEl.addClass('mv-setting-compact');
         }
     }
 
     refreshOpenInSettings(containerEl: HTMLElement) {
-        containerEl.innerHTML = '';
+        containerEl.empty();
         for (const setting of this.plugin.settings.openIn) {
             const controls = new Setting(containerEl)
                 .addText((component) => {
@@ -1148,14 +1191,14 @@ export class SettingsTab extends PluginSettingTab {
                         this.refreshOpenInSettings(containerEl);
                     }),
                 );
-            controls.settingEl.style.padding = '5px';
-            controls.settingEl.style.borderTop = 'none';
+            controls.settingEl.addClass('mv-setting-compact');
         }
     }
 
     refreshUrlParsingRules(containerEl: HTMLElement) {
-        containerEl.innerHTML = '';
+        containerEl.empty();
         const parsingRules = this.plugin.settings.urlParsingRules;
+        let rulesUpdated = false;
         // Make sure that the default settings are included. That's because I'll want to add more parsing
         // rules in the future, and I want existing users to receive them
         for (const defaultSetting of DEFAULT_SETTINGS.urlParsingRules)
@@ -1165,21 +1208,20 @@ export class SettingsTab extends PluginSettingTab {
                 ) === -1
             ) {
                 parsingRules.push(defaultSetting);
-                this.plugin.saveSettings();
+                rulesUpdated = true;
             }
+        if (rulesUpdated) void this.plugin.saveSettings();
         for (const setting of parsingRules) {
             const parsingRuleDiv = containerEl.createDiv('parsing-rule');
             const line1 = parsingRuleDiv.createDiv('parsing-rule-line-1');
             let line2: HTMLDivElement = null;
-            let adjustToRuleType = (ruleType: UrlParsingRuleType) => {
+            const adjustToRuleType = (ruleType: UrlParsingRuleType) => {
                 text.setPlaceholder(
                     ruleType === 'fetch'
                         ? 'Regex with 1 capture group'
                         : 'Regex with 2 capture groups',
                 );
-                if (line2)
-                    line2.style.display =
-                        ruleType === 'fetch' ? 'block' : 'none';
+                if (line2) line2.toggleClass('mv-hidden', ruleType !== 'fetch');
             };
             const controls = new Setting(line1).addText((component) => {
                 component
@@ -1208,8 +1250,7 @@ export class SettingsTab extends PluginSettingTab {
                     })
                     .selectEl.addClass('url-rule-dropdown'),
             );
-            controls.settingEl.style.padding = '0px';
-            controls.settingEl.style.borderTop = 'none';
+            controls.settingEl.addClass('mv-setting-flush');
             if (!setting.preset)
                 controls.addButton((component) =>
                     component.setButtonText('Delete').onClick(async () => {
@@ -1222,7 +1263,7 @@ export class SettingsTab extends PluginSettingTab {
             adjustToRuleType(setting.ruleType);
             const contentLabel = line2.createEl('label');
             contentLabel.setText('Content parsing expression:');
-            contentLabel.style.paddingRight = '10px';
+            contentLabel.addClass('mv-setting-inline-label');
             new TextComponent(line2)
                 .setPlaceholder('Regex with 1-2 capture groups')
                 .setValue(setting.contentParsingRegExp)

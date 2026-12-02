@@ -1,13 +1,13 @@
 <script lang="ts">
     import { type PluginSettings, type DisplayRule } from '../settings';
     import MapViewPlugin from '../main';
-    import { App, getIcon } from 'obsidian';
+    import { App, setIcon } from 'obsidian';
     import DisplayRuleLine from './DisplayRuleLine.svelte';
     import { Query } from '../query';
     import { DisplayRulesCache } from '../displayRulesCache';
     import { getIconFromOptions } from '../markerIcons';
     import { SimpleInputSuggest } from '../simpleInputSuggest';
-    import { tick } from 'svelte';
+    import { tick, untrack } from 'svelte';
     import { BaseGeoLayer } from '../baseGeoLayer';
 
     let { close, app, plugin, settings } = $props<{
@@ -18,12 +18,42 @@
     }>();
 
     let rulesCopy: DisplayRule[] = $state(
-        structuredClone(settings.displayRules),
+        untrack(() => structuredClone(settings.displayRules)),
     );
     let allOk: boolean = $derived(sanityCheck(rulesCopy));
     let previewLayerName: string = $state('');
     let previewInputControl: HTMLInputElement = $state();
     let rulesGroup: HTMLElement = $state();
+
+    function lucideIcon(node: HTMLElement, name: string) {
+        setIcon(node, name);
+        return {
+            update(next: string) {
+                node.empty();
+                setIcon(node, next);
+            },
+        };
+    }
+
+    function mountNode(
+        node: HTMLElement,
+        child: HTMLElement | null | undefined,
+    ) {
+        if (child) {
+            node.replaceChildren(child);
+        } else {
+            node.empty();
+        }
+        return {
+            update(next: HTMLElement | null | undefined) {
+                if (next) {
+                    node.replaceChildren(next);
+                } else {
+                    node.empty();
+                }
+            },
+        };
+    }
 
     $effect(() => {
         if (previewInputControl) {
@@ -173,9 +203,10 @@
                 bind:this={previewInputControl}
                 contenteditable="true"
             />
-            <div class="icon-preview">
-                {@html layerPreview(previewLayerName)?.outerHTML}
-            </div>
+            <div
+                class="icon-preview"
+                use:mountNode={layerPreview(previewLayerName)}
+            ></div>
         </div>
     </div>
 
@@ -184,9 +215,8 @@
             <div
                 class="warning-sign"
                 title="One or more rules are malformed or contain and illegal query."
-            >
-                {@html getIcon('circle-alert').outerHTML}
-            </div>
+                use:lucideIcon={'circle-alert'}
+            ></div>
         {/if}
         <button class="mod-warning" onclick={close}>Cancel</button>
         <button class="mod-cta" onclick={save} disabled={!allOk}

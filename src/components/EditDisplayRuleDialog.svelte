@@ -1,12 +1,12 @@
 <script lang="ts">
-    import { App } from 'obsidian';
+    import { untrack } from 'svelte';
+    import { App, setIcon } from 'obsidian';
     import MapViewPlugin from '../main';
     import {
         type DisplayRule,
         type IconBadgeOptions,
         EMPTY_DISPLAY_RULE,
     } from '../settings';
-    import { getIcon } from 'obsidian';
     import ViewCollapsibleSection from './ViewCollapsibleSection.svelte';
 
     let { close, displayRule, allRules, plugin, app, onSave, makePreview } =
@@ -17,15 +17,45 @@
             plugin: MapViewPlugin;
             app: App;
             onSave: (newRule: DisplayRule) => void;
-            makePreview: (rule: DisplayRule) => void;
+            makePreview: (rule: DisplayRule) => HTMLElement;
         }>();
 
     let ruleCopy: DisplayRule = $state(
-        structuredClone(expandDisplayRule(displayRule)),
+        untrack(() => structuredClone(expandDisplayRule(displayRule))),
     );
     let allOk: boolean = $derived(sanityCheck(ruleCopy));
     let rulesCopyFormatted: string = $state('');
     let invalidJson: boolean = $state(false);
+
+    function lucideIcon(node: HTMLElement, name: string) {
+        setIcon(node, name);
+        return {
+            update(next: string) {
+                node.empty();
+                setIcon(node, next);
+            },
+        };
+    }
+
+    function mountNode(
+        node: HTMLElement,
+        child: HTMLElement | null | undefined,
+    ) {
+        if (child) {
+            node.replaceChildren(child);
+        } else {
+            node.empty();
+        }
+        return {
+            update(next: HTMLElement | null | undefined) {
+                if (next) {
+                    node.replaceChildren(next);
+                } else {
+                    node.empty();
+                }
+            },
+        };
+    }
 
     $effect(() => {
         rulesCopyFormatted = JSON.stringify(ruleCopy, null, 2);
@@ -83,9 +113,11 @@
 {#snippet fieldName(name: string, tooltip: string)}
     <span>
         {name}
-        <span title={tooltip} style="width: 1.5em; height: 1.5em;">
-            {@html getIcon('circle-help').outerHTML}
-        </span>
+        <span
+            title={tooltip}
+            style="width: 1.5em; height: 1.5em;"
+            use:lucideIcon={'circle-help'}
+        ></span>
     </span>
 {/snippet}
 
@@ -282,9 +314,10 @@
             </div>
         </div>
 
-        <div class="section icon-preview">
-            {@html makePreview(ruleCopy).outerHTML}
-        </div>
+        <div
+            class="section icon-preview"
+            use:mountNode={makePreview(ruleCopy)}
+        ></div>
 
         <div class="section">
             <ViewCollapsibleSection headerText="Advanced">
@@ -320,9 +353,8 @@
             <div
                 class="warning-sign"
                 title="One or more rules are malformed or contain and illegal query."
-            >
-                {@html getIcon('circle-alert').outerHTML}
-            </div>
+                use:lucideIcon={'circle-alert'}
+            ></div>
         {/if}
         <button class="mod-warning" onclick={close}>Cancel</button>
         <button class="mod-cta" onclick={save} disabled={!allOk}

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Notice, App, getIcon } from 'obsidian';
+    import { Modal, Notice, App, setIcon } from 'obsidian';
     import { type PluginSettings } from '../settings';
     import MapViewPlugin from '../main';
     import { SvelteModal } from '../svelte';
@@ -32,6 +32,48 @@
     }
 
     let downloadedTiles: DownloadedLayerInfo[] = $state([]);
+
+    function lucideIcon(node: HTMLElement, name: string) {
+        setIcon(node, name);
+        return {
+            update(next: string) {
+                node.empty();
+                setIcon(node, next);
+            },
+        };
+    }
+
+    function confirmDelete(message: string): Promise<boolean> {
+        return new Promise((resolve) => {
+            let resolved = false;
+            const modal = new Modal(app);
+            modal.contentEl.createEl('p', { text: message });
+            const buttonRow = modal.contentEl.createDiv({
+                cls: 'modal-button-container',
+            });
+            const cancelBtn = buttonRow.createEl('button', {
+                text: 'Cancel',
+            });
+            cancelBtn.addEventListener('click', () => {
+                resolved = true;
+                modal.close();
+                resolve(false);
+            });
+            const deleteBtn = buttonRow.createEl('button', {
+                text: 'Delete',
+                cls: 'mod-warning',
+            });
+            deleteBtn.addEventListener('click', () => {
+                resolved = true;
+                modal.close();
+                resolve(true);
+            });
+            modal.onClose = () => {
+                if (!resolved) resolve(false);
+            };
+            modal.open();
+        });
+    }
 
     async function getDownloadedTiles() {
         downloadedTiles = [];
@@ -79,9 +121,9 @@
 
     async function deleteDownload(layer: DownloadedLayerInfo) {
         if (
-            !confirm(
+            !(await confirmDelete(
                 'This will delete all the tiles for the selected URL, are you sure?',
-            )
+            ))
         )
             return;
         const storageInfo = await getStorageInfo(layer.urlTemplate);
@@ -127,8 +169,8 @@
             // The job goes to do its thing in offlineTiles.svelte.ts regardless of whether this dialog is open.
             // If by the time it is done the dialog isn't around anymore, notify the user by a notice.
             if (
-                !document.body.contains(
-                    document.querySelector('.offline-manager'),
+                !activeDocument.body.contains(
+                    activeDocument.querySelector('.offline-manager'),
                 )
             )
                 new Notice(
@@ -192,9 +234,7 @@
     </div>
 
     <div class="info-container">
-        <div class="info-icon">
-            {@html getIcon('info').outerHTML}
-        </div>
+        <div class="info-icon" use:lucideIcon={'info'}></div>
         <p>
             You can see a visualization of your offline tiles using the
             "Highlight Offline Tiles" option in the Map View context menu.
@@ -221,9 +261,7 @@
                 </div>
             {/each}
             <div class="info-container">
-                <div class="info-icon">
-                    {@html getIcon('info').outerHTML}
-                </div>
+                <div class="info-icon" use:lucideIcon={'info'}></div>
                 <p>
                     Downloads will continue in the background whether or not
                     this dialog is open.

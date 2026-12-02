@@ -1,6 +1,6 @@
 <script lang="ts">
     import { untrack, onMount } from 'svelte';
-    import { Notice, App, getIcon, TFile, type HeadingCache } from 'obsidian';
+    import { Notice, App, setIcon, TFile, type HeadingCache } from 'obsidian';
     import { type PluginSettings } from '../settings';
     import { type ViewSettings, MapContainer } from '../mapContainer';
     import MapViewPlugin from '../main';
@@ -42,13 +42,12 @@
 
     let mapState: MapState = $state();
 
-    let presets: MapState[] = $state([
-        view.defaultState,
-        ...(settings.savedStates || []),
-    ]);
+    let presets: MapState[] = $state(
+        untrack(() => [view.defaultState, ...(settings.savedStates || [])]),
+    );
     let selectedPreset = $state('-1');
     let lastSavedState: MapState = $state();
-    let minimized = $state(settings.mapControlsMinimized);
+    let minimized = $state(untrack(() => settings.mapControlsMinimized));
     let previousState: MapState = null;
 
     // For whatever sad reason, the fields of editModeTools duplicate the states of noteToEdit, noteHeading etc, and these
@@ -58,8 +57,18 @@
     let editTags: string[] = $state([]);
 
     let allNoteHeadings: string[] = $state([]);
-    let allTags: string[] = $state(getAllTagNames(app, plugin));
+    let allTags: string[] = $state(untrack(() => getAllTagNames(app, plugin)));
     let addTagInputElement: HTMLInputElement = $state();
+
+    function lucideIcon(node: HTMLElement, name: string) {
+        setIcon(node, name);
+        return {
+            update(next: string) {
+                node.empty();
+                setIcon(node, next);
+            },
+        };
+    }
 
     $effect(() => {
         const considerAutoFit = statesDifferOnlyInQuery(
@@ -152,11 +161,10 @@
 
     // We save the current state in previousState before calling updateControlsToState because we don't want this initial
     // call to trigger an auto fit
-    previousState = view.getState();
+    previousState = untrack(() => view.getState());
     updateControlsToState();
     // Initialize lastSavedState to the initial map state (this is not a reactive assignment, i.e. it does not update every time mapState changes).
-    // svelte-ignore state_referenced_locally
-    lastSavedState = mapState;
+    lastSavedState = untrack(() => mapState);
 
     $effect(() => {
         if (addTagInputElement) {
@@ -282,10 +290,8 @@
                         settings.mapControlsMinimized = minimized;
                         plugin.saveSettings();
                     }}
-                >
-                    {@html getIcon(minimized ? 'maximize-2' : 'minimize-2')
-                        .outerHTML}
-                </div>
+                    use:lucideIcon={minimized ? 'maximize-2' : 'minimize-2'}
+                ></div>
             {/if}
         </div>
     {/if}
@@ -564,9 +570,8 @@
                                 <span
                                     title={noteToEdit.basename}
                                     style="display: flex;"
-                                >
-                                    {@html getIcon('check').outerHTML}
-                                </span>
+                                    use:lucideIcon={'check'}
+                                ></span>
                             {/if}
                         </div>
 
@@ -582,7 +587,10 @@
                             {/each}
                         </select>
                         <div class="mv-edit-tags">
-                            {@html getIcon('tag').outerHTML}
+                            <span
+                                class="mv-edit-tags-icon"
+                                use:lucideIcon={'tag'}
+                            ></span>
                             <ChipsList bind:chips={editTags}></ChipsList>
                             <input
                                 type="text"
@@ -676,6 +684,11 @@
         gap: 4px;
         width: 100%;
         box-sizing: border-box;
+    }
+
+    .mv-edit-tags-icon {
+        display: inline-flex;
+        align-items: center;
     }
 
     .mv-tag-input {

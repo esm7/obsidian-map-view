@@ -1,8 +1,7 @@
 <script lang="ts">
-    import { App } from 'obsidian';
+    import { App, setIcon } from 'obsidian';
     import MapViewPlugin from '../main';
     import { type PluginSettings, type DisplayRule } from '../settings';
-    import { getIcon } from 'obsidian';
     import QueryTextField from './QueryTextField.svelte';
     import { getIconFromOptions } from '../markerIcons';
     import { Query } from '../query';
@@ -27,6 +26,36 @@
 
     let queryError: boolean = $state(false);
     let zeroMatchWarning: boolean = $state(false);
+
+    function lucideIcon(node: HTMLElement, name: string) {
+        setIcon(node, name);
+        return {
+            update(next: string) {
+                node.empty();
+                setIcon(node, next);
+            },
+        };
+    }
+
+    function mountNode(
+        node: HTMLElement,
+        child: HTMLElement | null | undefined,
+    ) {
+        if (child) {
+            node.replaceChildren(child);
+        } else {
+            node.empty();
+        }
+        return {
+            update(next: HTMLElement | null | undefined) {
+                if (next) {
+                    node.replaceChildren(next);
+                } else {
+                    node.empty();
+                }
+            },
+        };
+    }
 
     function openEdit() {
         const dialog = new SvelteModal(
@@ -103,16 +132,17 @@
     <div class="rule-line">
         {#if !displayRule.preset}
             {#if queryError}
-                <div class="warning-sign" title="Malformed query.">
-                    {@html getIcon('circle-alert').outerHTML}
-                </div>
+                <div
+                    class="warning-sign"
+                    title="Malformed query."
+                    use:lucideIcon={'circle-alert'}
+                ></div>
             {:else if zeroMatchWarning}
                 <div
                     class="warning-sign"
                     title="This query seems legal but it matches no existing map items."
-                >
-                    {@html getIcon('file-question').outerHTML}
-                </div>
+                    use:lucideIcon={'file-question'}
+                ></div>
             {/if}
             <QueryTextField
                 {plugin}
@@ -130,9 +160,10 @@
                 />
             </div>
         {/if}
-        <div class="icon-preview">
-            {@html makePreview(displayRule).outerHTML}
-        </div>
+        <div
+            class="icon-preview"
+            use:mountNode={makePreview(displayRule)}
+        ></div>
         <button class="settings-dense-button" onclick={openEdit}>
             Edit...
         </button>
@@ -145,19 +176,19 @@
         </button>
         <button
             class="settings-dense-button"
+            aria-label="Move rule up"
             disabled={displayRule == allRules[0] || displayRule.preset}
             onclick={() => doMove(displayRule, 'up')}
-        >
-            {@html getIcon('arrow-up').outerHTML}
-        </button>
+            use:lucideIcon={'arrow-up'}
+        ></button>
         <button
             class="settings-dense-button"
+            aria-label="Move rule down"
             disabled={displayRule == allRules[allRules.length - 1] ||
                 displayRule.preset}
             onclick={() => doMove(displayRule, 'down')}
-        >
-            {@html getIcon('arrow-down').outerHTML}
-        </button>
+            use:lucideIcon={'arrow-down'}
+        ></button>
     </div>
 </div>
 
