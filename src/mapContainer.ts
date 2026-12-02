@@ -41,6 +41,8 @@ import {
     type PluginSettings,
     type TileSource,
     DEFAULT_SETTINGS,
+    getTileAttribution,
+    getTileSubdomains,
 } from 'src/settings';
 import { FileMarker, addEdgesToMarkers, moveFileMarker } from 'src/fileMarker';
 import { createMarkerInFile } from 'src/markerActions';
@@ -488,7 +490,19 @@ export class MapContainer {
     }
 
     public getMapSource(): TileSource {
-        return this.settings.mapSources[this.state.chosenMapSource];
+        return (
+            this.settings.mapSources[this.state.chosenMapSource] ??
+            this.settings.mapSources[0] ??
+            DEFAULT_SETTINGS.mapSources[0]
+        );
+    }
+
+    private getTileSubdomains(mapSourceUrl: string): string[] {
+        return getTileSubdomains(mapSourceUrl);
+    }
+
+    private getTileAttribution(mapSourceUrl: string): string {
+        return getTileAttribution(mapSourceUrl);
     }
 
     updateTileLayerByState(newState: MapState) {
@@ -503,11 +517,6 @@ export class MapContainer {
         if (!this.display.tileLayer) {
             const isDark = this.isDarkMode(this.settings);
             const chosenMapSource = this.getMapSource();
-            const attribution =
-                chosenMapSource.urlLight ===
-                DEFAULT_SETTINGS.mapSources[0].urlLight
-                    ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                    : '';
             let revertMap = false;
             let mapSourceUrl = chosenMapSource.urlLight;
             if (isDark) {
@@ -515,6 +524,8 @@ export class MapContainer {
                     mapSourceUrl = chosenMapSource.urlDark;
                 else revertMap = true;
             }
+            const attribution = this.getTileAttribution(mapSourceUrl);
+            const subdomains = this.getTileSubdomains(mapSourceUrl);
             const neededClassName = revertMap ? 'dark-mode' : '';
             const maxNativeZoom =
                 chosenMapSource.maxZoom ?? consts.DEFAULT_MAX_TILE_ZOOM;
@@ -523,7 +534,7 @@ export class MapContainer {
                     ? consts.MAX_ZOOM
                     : maxNativeZoom,
                 maxNativeZoom: maxNativeZoom,
-                subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+                subdomains: subdomains,
                 attribution: attribution,
                 className: neededClassName,
                 errorTileUrl: this.createErrorTile(),

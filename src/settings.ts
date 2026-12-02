@@ -397,6 +397,70 @@ export function convertLegacyDefaultState(
     return false;
 }
 
+export function getTileSubdomains(mapSourceUrl: string): string[] {
+    try {
+        const sanitized = mapSourceUrl
+            .trim()
+            .replace(/\{s\}/gi, '__sub__')
+            .replace(/\{[^}]+\}/g, '0');
+        const normalized = sanitized.startsWith('//')
+            ? `https:${sanitized}`
+            : sanitized;
+        const hostname = new URL(normalized).hostname
+            .toLowerCase()
+            .replace(/\.+$/, '');
+        const isGoogleHost =
+            /(?:^|\.)(?:google\.(?:com|cn|co\.[a-z]{2})|googleapis\.com)$/.test(
+                hostname,
+            );
+        if (isGoogleHost) {
+            if (hostname.startsWith('__sub__.')) {
+                return ['mt0', 'mt1', 'mt2', 'mt3'];
+            }
+            if (hostname.includes('__sub__')) {
+                return ['0', '1', '2', '3'];
+            }
+        }
+    } catch {
+        // Fall back to default subdomains for invalid or non-standard URLs.
+    }
+    return ['a', 'b', 'c'];
+}
+
+export function getTileAttribution(mapSourceUrl: string): string {
+    let hostname = '';
+    try {
+        const sanitized = mapSourceUrl.trim().replace(/\{[^}]+\}/g, 'a');
+        const normalizedUrl = sanitized.startsWith('//')
+            ? `https:${sanitized}`
+            : sanitized;
+        hostname = new URL(normalizedUrl).hostname
+            .toLowerCase()
+            .replace(/\.+$/, '');
+    } catch {
+        return '';
+    }
+    const matchesHost = (domain: string) =>
+        hostname === domain || hostname.endsWith(`.${domain}`);
+    if (
+        matchesHost('cartocdn.com') ||
+        matchesHost('cartodb.com') ||
+        matchesHost('carto.com')
+    ) {
+        return '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+    }
+    if (matchesHost('opentopomap.org')) {
+        return 'Map data: &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Map style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC-BY-SA</a>)';
+    }
+    if (matchesHost('openstreetmap.org')) {
+        return '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+    }
+    if (matchesHost('arcgisonline.com') || matchesHost('arcgis.com')) {
+        return 'Tiles &copy; <a href="https://www.esri.com/">Esri</a>';
+    }
+    return '';
+}
+
 export function removeLegacyPresets1(
     settings: PluginSettings & DepracatedFields,
 ): boolean {
