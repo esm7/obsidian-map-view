@@ -1,11 +1,12 @@
-import { App, Plugin, TFile } from 'obsidian';
 import * as leaflet from 'leaflet';
-import { GeoSearcher } from 'src/geosearch';
-import { calcRoute } from 'src/routing';
-import { Query } from 'src/query';
+import { App, type CliData, Plugin, requireApiVersion, TFile } from 'obsidian';
 import { FileMarker } from 'src/fileMarker';
+import { GeoSearcher } from 'src/geosearch';
 import type { LayerCache } from 'src/layerCache';
+import { Query } from 'src/query';
+import { calcRoute } from 'src/routing';
 import type { PluginSettings } from 'src/settings';
+import { type ExtraLocationData, scrubApiKeys } from 'src/utils';
 
 type MapViewPlugin = Plugin & {
     focusNoteInMap: (file: TFile) => void;
@@ -13,11 +14,27 @@ type MapViewPlugin = Plugin & {
     layerCache: LayerCache | null;
 };
 
+export { scrubApiKeys };
+
 export function registerCliHandlers(
     plugin: MapViewPlugin,
     app: App,
     settings: PluginSettings,
 ) {
+    if (!requireApiVersion('1.12.2')) return;
+    const formatCliError = (e: unknown): string => {
+        const message =
+            e instanceof Error
+                ? e.message
+                : typeof e === 'string'
+                  ? e
+                  : JSON.stringify(e);
+        return scrubApiKeys(message, [
+            settings.routingGraphHopperApiKey,
+            settings.geocodingApiKey,
+        ]);
+    };
+
     const nameAndExtraDataFlags = {
         name: {
             value: '<query>',
@@ -31,28 +48,32 @@ export function registerCliHandlers(
         },
     };
 
+    const hasExtraDataFlag = (params: CliData): boolean =>
+        params['--extra-data'] === 'true' || params['extra-data'] === 'true';
+
     plugin.registerCliHandler(
         'mv-geosearch',
         'Search for a location by name and return up to 10 results',
         nameAndExtraDataFlags,
-        async (params: { name: string }) => {
-            const results = await new GeoSearcher(app, settings).search(
-                params.name,
-            );
-            if (!results.length) return 'No results found.';
-            const wantExtra =
-                (params as any)['--extra-data'] === 'true' ||
-                (params as any)['--extra-data'] === 'true' ||
-                (params as any)['extra-data'] === 'true';
-            return results
-                .slice(0, 10)
-                .map((r, i) => {
-                    const line = `${i + 1}. ${r.name} [${r.location.lat}, ${r.location.lng}]`;
-                    return wantExtra
-                        ? line + '\n' + formatExtraData(r.extraLocationData)
-                        : line;
-                })
-                .join('\n');
+        async (params: CliData) => {
+            try {
+                const results = await new GeoSearcher(app, settings).search(
+                    params.name,
+                );
+                if (!results.length) return 'No results found.';
+                const wantExtra = hasExtraDataFlag(params);
+                return results
+                    .slice(0, 10)
+                    .map((r, i) => {
+                        const line = `${i + 1}. ${r.name} [${r.location.lat}, ${r.location.lng}]`;
+                        return wantExtra
+                            ? line + '\n' + formatExtraData(r.extraLocationData)
+                            : line;
+                    })
+                    .join('\n');
+            } catch (e: unknown) {
+                return `Geosearch error: ${formatCliError(e)}`;
+            }
         },
     );
 
@@ -60,21 +81,24 @@ export function registerCliHandlers(
         'mv-geosearch-as-front-matter',
         'Search for a location and return it as a front matter property',
         nameAndExtraDataFlags,
-        async (params: { name: string }) => {
-            const results = await new GeoSearcher(app, settings).search(
-                params.name,
-            );
-            if (!results.length) return 'No results found.';
-            const { lat, lng } = results[0].location;
-            const main = `${settings.frontMatterKey}: "${lat},${lng}"`;
-            if (
-                (params as any)['--extra-data'] === 'true' ||
-                (params as any)['extra-data'] === 'true'
-            )
-                return (
-                    main + '\n' + formatExtraData(results[0].extraLocationData)
+        async (params: CliData) => {
+            try {
+                const results = await new GeoSearcher(app, settings).search(
+                    params.name,
                 );
-            return main;
+                if (!results.length) return 'No results found.';
+                const { lat, lng } = results[0].location;
+                const main = `${settings.frontMatterKey}: "${lat},${lng}"`;
+                if (hasExtraDataFlag(params))
+                    return (
+                        main +
+                        '\n' +
+                        formatExtraData(results[0].extraLocationData)
+                    );
+                return main;
+            } catch (e: unknown) {
+                return `Geosearch error: ${formatCliError(e)}`;
+            }
         },
     );
 
@@ -82,21 +106,24 @@ export function registerCliHandlers(
         'mv-geosearch-as-inline',
         'Search for a location and return it as an inline geolink',
         nameAndExtraDataFlags,
-        async (params: { name: string }) => {
-            const results = await new GeoSearcher(app, settings).search(
-                params.name,
-            );
-            if (!results.length) return 'No results found.';
-            const { lat, lng } = results[0].location;
-            const main = `[${params.name}](geo:${lat},${lng})`;
-            if (
-                (params as any)['--extra-data'] === 'true' ||
-                (params as any)['extra-data'] === 'true'
-            )
-                return (
-                    main + '\n' + formatExtraData(results[0].extraLocationData)
+        async (params: CliData) => {
+            try {
+                const results = await new GeoSearcher(app, settings).search(
+                    params.name,
                 );
-            return main;
+                if (!results.length) return 'No results found.';
+                const { lat, lng } = results[0].location;
+                const main = `[${params.name}](geo:${lat},${lng})`;
+                if (hasExtraDataFlag(params))
+                    return (
+                        main +
+                        '\n' +
+                        formatExtraData(results[0].extraLocationData)
+                    );
+                return main;
+            } catch (e: unknown) {
+                return `Geosearch error: ${formatCliError(e)}`;
+            }
         },
     );
 
@@ -178,8 +205,8 @@ export function registerCliHandlers(
                     `Ascent: ${Math.round(result.totalAscentMeters)} m`,
                     `Descent: ${Math.round(result.totalDescentMeters)} m`,
                 ].join('\n');
-            } catch (e: any) {
-                return `Routing error: ${e?.message ?? e}`;
+            } catch (e: unknown) {
+                return `Routing error: ${formatCliError(e)}`;
             }
         },
     );
@@ -222,8 +249,10 @@ export function registerCliHandlers(
         },
     );
 
-    function formatExtraData(extra: any): string {
-        const place = extra?.googleMapsPlaceData;
+    function formatExtraData(extra?: ExtraLocationData): string {
+        const place = extra?.googleMapsPlaceData
+            ? (extra.googleMapsPlaceData as unknown as Record<string, unknown>)
+            : undefined;
         if (!place) {
             return (
                 '[No extra data returned. Requires Google Places (New) API ' +
@@ -232,7 +261,12 @@ export function registerCliHandlers(
             );
         }
         // Strip fields already shown in the main output line
-        const { location, displayName, formattedAddress, ...rest } = place;
+        const {
+            location: _location,
+            displayName: _displayName,
+            formattedAddress: _formattedAddress,
+            ...rest
+        } = place;
         if (Object.keys(rest).length === 0) {
             return (
                 '[No additional fields. Add field names such as ' +
@@ -244,7 +278,7 @@ export function registerCliHandlers(
     }
 
     function parseLatLng(str: string): leaflet.LatLng | null {
-        const cleaned = str.replace(/[\[\]\s]/g, '');
+        const cleaned = str.replace(/[[\]\s]/g, '');
         const m = cleaned.match(/^(-?\d+\.?\d*),(-?\d+\.?\d*)$/);
         if (!m) return null;
         return leaflet.latLng(parseFloat(m[1]), parseFloat(m[2]));

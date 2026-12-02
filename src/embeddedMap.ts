@@ -1,12 +1,15 @@
-import { App, Notice, type MarkdownPostProcessorContext } from 'obsidian';
-
-import { type PluginSettings } from 'src/settings';
+import {
+    App,
+    type MarkdownPostProcessorContext,
+    MarkdownRenderChild,
+    Notice,
+} from 'obsidian';
 import MapViewPlugin from 'src/main';
-
 import { MapContainer, type ViewSettings } from 'src/mapContainer';
-import { type MapState, getCodeBlock } from 'src/mapState';
-import { getEditor } from 'src/utils';
+import { getCodeBlock, type MapState } from 'src/mapState';
 import { findOpenMapView } from 'src/pluginHelpers';
+import { type PluginSettings } from 'src/settings';
+import { getEditor } from 'src/utils';
 
 export class EmbeddedMap {
     public mapContainer: MapContainer;
@@ -16,6 +19,8 @@ export class EmbeddedMap {
     private markdownContext: MarkdownPostProcessorContext;
     private parentEl: HTMLElement;
     private customViewSettings: Partial<ViewSettings>;
+    private openGeneration: number = 0;
+    private isClosed: boolean = false;
 
     constructor(
         parentEl: HTMLElement,
@@ -60,8 +65,16 @@ export class EmbeddedMap {
             plugin.app,
         );
 
+        if (this.markdownContext) {
+            const renderChild = new MarkdownRenderChild(this.parentEl);
+            renderChild.onunload = () => {
+                this.close();
+            };
+            this.markdownContext.addChild(renderChild);
+        }
+
         this.mapContainer.updateCodeBlockCallback = async () => {
-            this.updateCodeBlockWithState(this.mapContainer.state);
+            await this.updateCodeBlockWithState(this.mapContainer.state);
         };
 
         this.mapContainer.updateCodeBlockFromMapViewCallback = async () => {
@@ -73,7 +86,7 @@ export class EmbeddedMap {
                 return;
             }
             const state = view.mapContainer.state;
-            const success = this.updateCodeBlockWithState(state);
+            const success = await this.updateCodeBlockWithState(state);
             if (success)
                 new Notice('Successfully copied another open Map View');
         };
@@ -100,7 +113,7 @@ export class EmbeddedMap {
             // If the cursor was in an invisible location of the document (e.g. above the current viewport),
             // calling replaceRange above would scroll back to it. In order to prevent such a jump, and ensure
             // the map stays in view after the replacement, we move the cursor to be next to it
-            let freeLine;
+            let freeLine: number;
             if (sectionInfo.lineEnd != editor.lastLine())
                 freeLine = sectionInfo.lineEnd + 1;
             else freeLine = sectionInfo.lineStart - 1;
@@ -110,17 +123,45 @@ export class EmbeddedMap {
     }
 
     async open(state: MapState) {
+        if (this.isClosed) return;
+        const generation = ++this.openGeneration;
+        this.resizeObserver?.disconnect();
+        this.resizeObserver = null;
         this.mapContainer.defaultState = state;
         await this.mapContainer.onOpen();
+        if (this.isClosed) {
+            this.mapContainer?.onClose();
+            return;
+        }
+        if (generation !== this.openGeneration) {
+            return;
+        }
         this.resizeObserver = new ResizeObserver(() => {
             this.onResize();
         });
-        this.resizeObserver.observe(this.mapContainer.display.mapDiv);
+        if (this.mapContainer.display.mapDiv) {
+            this.resizeObserver.observe(this.mapContainer.display.mapDiv);
+        }
         await this.mapContainer.highLevelSetViewStateAsync(state);
+        if (this.isClosed) {
+            this.close();
+            return;
+        }
+        if (generation !== this.openGeneration) {
+            return;
+        }
         if (state.embeddedHeight && state.embeddedHeight > 0)
             this.parentEl.style.height = `${state.embeddedHeight}px`;
         this.settings.mapControlsSections.viewDisplayed = false;
         this.onResize();
+    }
+
+    close() {
+        this.isClosed = true;
+        this.openGeneration++;
+        this.resizeObserver?.disconnect();
+        this.resizeObserver = null;
+        this.mapContainer?.onClose();
     }
 
     async setState(state: Partial<MapState>): Promise<MapState> {
@@ -134,7 +175,7 @@ export class EmbeddedMap {
             if (mapSize.x > 0 && mapSize.y > 0) {
                 // On a size invalidation, if the state requires us to auto-fit, we must run it again
                 if (this.mapContainer.getState().autoFit)
-                    this.mapContainer.autoFitMapToMarkers();
+                    void this.mapContainer.autoFitMapToMarkers();
             }
         }
     }

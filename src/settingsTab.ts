@@ -137,12 +137,16 @@ export class SettingsTab extends PluginSettingTab {
                     : 'red';
             });
 
+        const pluginDataPath = `${this.app.vault.configDir}/plugins/${this.plugin.manifest.id}/data.json`;
+
         apiKeyControl = new Setting(containerEl)
-            .setName('Gecoding API key')
+            .setName('Geocoding API key')
             .setDesc(
-                'If using Google as the geocoding search provider, paste the API key here. See the plugin documentation for more details. Changes are applied after restart.',
+                `If using Google as the geocoding search provider, paste the API key here. See the plugin documentation for more details. Changes are applied after restart. Note: keys are stored in ${pluginDataPath} and will sync if plugin-settings sync is enabled.`,
             )
             .addText((component) => {
+                component.inputEl.type = 'password';
+                component.inputEl.autocomplete = 'off';
                 component
                     .setValue(this.plugin.settings.geocodingApiKey)
                     .onChange(async (value) => {
@@ -821,9 +825,11 @@ export class SettingsTab extends PluginSettingTab {
         new Setting(containerEl)
             .setName('GraphHopper API key')
             .setDesc(
-                'You may obtain a free or a paid key from GraphHopper to enable native routing in Map View.',
+                `You may obtain a free or a paid key from GraphHopper to enable native routing in Map View. Note: keys are stored in ${pluginDataPath} and will sync if plugin-settings sync is enabled.`,
             )
             .addText((component) => {
+                component.inputEl.type = 'password';
+                component.inputEl.autocomplete = 'off';
                 component
                     .setValue(this.plugin.settings.routingGraphHopperApiKey)
                     .onChange(async (value: string) => {
@@ -858,13 +864,25 @@ export class SettingsTab extends PluginSettingTab {
                     )
                     .onChange(async (value: string) => {
                         try {
-                            this.plugin.settings.routingGraphHopperExtra =
-                                JSON.parse(value);
-                        } catch (e) {
-                            this.plugin.settings.routingGraphHopperExtra =
-                                DEFAULT_SETTINGS.routingGraphHopperExtra;
+                            const parsed: unknown = JSON.parse(value);
+                            if (
+                                parsed &&
+                                typeof parsed === 'object' &&
+                                !Array.isArray(parsed)
+                            ) {
+                                this.plugin.settings.routingGraphHopperExtra =
+                                    parsed as Record<string, unknown>;
+                            } else {
+                                this.plugin.settings.routingGraphHopperExtra = {
+                                    ...DEFAULT_SETTINGS.routingGraphHopperExtra,
+                                };
+                            }
+                        } catch {
+                            this.plugin.settings.routingGraphHopperExtra = {
+                                ...DEFAULT_SETTINGS.routingGraphHopperExtra,
+                            };
                         }
-                        this.plugin.saveSettings();
+                        await this.plugin.saveSettings();
                     });
             });
 

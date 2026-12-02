@@ -112,6 +112,12 @@ export class FileMarker extends BaseGeoLayer {
             // @ts-ignore
             this.icon?.options?.icon === other.icon?.options?.icon &&
             // @ts-ignore
+            this.icon?.options?.innerHTML === other.icon?.options?.innerHTML &&
+            // @ts-ignore
+            this.icon?.options?.html === other.icon?.options?.html &&
+            // @ts-ignore
+            this.icon?.options?.shape === other.icon?.options?.shape &&
+            // @ts-ignore
             this.icon?.options?.iconColor === other.icon?.options?.iconColor &&
             // @ts-ignore
             this.icon?.options?.markerColor ===

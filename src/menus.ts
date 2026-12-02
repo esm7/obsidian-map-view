@@ -1,37 +1,34 @@
-import {
-    Editor,
-    MenuItem,
-    Menu,
-    App,
-    TFile,
-    TAbstractFile,
-    Notice,
-    type Pos,
-} from 'obsidian';
+import { type GeoJSON } from 'geojson';
 
 import * as leaflet from 'leaflet';
-
-import * as settings from 'src/settings';
-import * as utils from 'src/utils';
-import * as consts from 'src/consts';
+import {
+    App,
+    Editor,
+    Menu,
+    MenuItem,
+    Notice,
+    type Pos,
+    TAbstractFile,
+    TFile,
+} from 'obsidian';
+import { BaseGeoLayer } from 'src/baseGeoLayer';
+import { FileMarker } from 'src/fileMarker';
+import { createGeoJsonInFile, GeoJsonLayer } from 'src/geojsonLayer';
 import { LocationSearchDialog } from 'src/locationSearchDialog';
-import { UrlConvertor } from 'src/urlConvertor';
 import { LocationSuggest } from 'src/locationSuggest';
-import { type MapState } from 'src/mapState';
 import MapViewPlugin from 'src/main';
 import { MapContainer } from 'src/mapContainer';
-import { type PluginSettings } from 'src/settings';
-import { FileMarker } from 'src/fileMarker';
-import { renameMarker, createMarkerInFile } from 'src/markerActions';
-import { createGeoJsonInFile } from 'src/geojsonLayer';
-import { SvelteModal } from 'src/svelte';
-import TextBoxDialog from './components/TextBoxDialog.svelte';
-import ImportDialog from './components/ImportDialog.svelte';
-import { doRouting } from 'src/routing';
-import { type GeoJSON } from 'geojson';
-import { BaseGeoLayer } from 'src/baseGeoLayer';
-import { GeoJsonLayer } from 'src/geojsonLayer';
+import { type MapState } from 'src/mapState';
+import { createMarkerInFile, renameMarker } from 'src/markerActions';
 import { getMarkerFromUser } from 'src/markerSelectDialog';
+import { doRouting } from 'src/routing';
+import * as settings from 'src/settings';
+import { type PluginSettings } from 'src/settings';
+import { SvelteModal } from 'src/svelte';
+import { UrlConvertor } from 'src/urlConvertor';
+import * as utils from 'src/utils';
+import ImportDialog from './components/ImportDialog.svelte';
+import TextBoxDialog from './components/TextBoxDialog.svelte';
 
 export function addShowOnMap(
     menu: Menu,
@@ -62,6 +59,38 @@ export function addShowOnMap(
     }
 }
 
+const BLOCKED_EXTERNAL_PROTOCOLS = new Set([
+    'javascript:',
+    'data:',
+    'vbscript:',
+    'blob:',
+    'file:',
+    'filesystem:',
+    'about:',
+    'chrome:',
+    'chrome-extension:',
+    'devtools:',
+    'app:',
+]);
+
+export function openSafeExternalUrl(rawUrl: string): boolean {
+    let parsed: URL;
+    try {
+        parsed = new URL(rawUrl);
+    } catch {
+        new Notice('Blocked invalid external URL.');
+        return false;
+    }
+    if (BLOCKED_EXTERNAL_PROTOCOLS.has(parsed.protocol)) {
+        new Notice(
+            `Blocked external URL with unsupported protocol: ${parsed.protocol}`,
+        );
+        return false;
+    }
+    window.open(parsed.href, '_blank', 'noopener,noreferrer');
+    return true;
+}
+
 export function addOpenWith(
     menu: Menu,
     geolocation: leaflet.LatLng,
@@ -74,7 +103,16 @@ export function addOpenWith(
             item.setIcon('map-pin');
             item.setSection('mapview');
             item.onClick((_ev) => {
-                open(`geo:${geolocation.lat},${geolocation.lng}`);
+                if (
+                    !Number.isFinite(geolocation.lat) ||
+                    !Number.isFinite(geolocation.lng)
+                ) {
+                    new Notice('Cannot open location: invalid coordinates.');
+                    return;
+                }
+                openSafeExternalUrl(
+                    `geo:${encodeURIComponent(geolocation.lat.toString())},${encodeURIComponent(geolocation.lng.toString())}`,
+                );
             });
         });
         // Populate menu items from user defined "Open In" strings
@@ -94,18 +132,23 @@ export function populateOpenInItems(
     name: string,
     settings: settings.PluginSettings,
 ) {
-    for (let setting of settings.openIn) {
+    if (!Number.isFinite(location.lat) || !Number.isFinite(location.lng))
+        return;
+    const encodedLat = encodeURIComponent(location.lat.toString());
+    const encodedLng = encodeURIComponent(location.lng.toString());
+    const encodedName = encodeURIComponent(name || '');
+    for (const setting of settings.openIn) {
         if (!setting.name || !setting.urlPattern) continue;
         const fullUrl = setting.urlPattern
-            .replace(/{x}/g, location.lat.toString())
-            .replace(/{y}/g, location.lng.toString())
-            .replace(/{name}/g, name || '');
+            .replace(/{x}/g, encodedLat)
+            .replace(/{y}/g, encodedLng)
+            .replace(/{name}/g, encodedName);
         menu.addItem((item: MenuItem) => {
             item.setTitle(`Open in ${setting.name}`);
             item.setIcon('map-pin');
             item.setSection('mapview');
             item.onClick((_ev) => {
-                open(fullUrl);
+                openSafeExternalUrl(fullUrl);
             });
         });
     }
@@ -185,12 +228,15 @@ export function addUrlConversionItems(
 
     if (urlConvertor.hasMatchInLine(editor))
         // If the line contains a recognized geolocation that can be converted from a URL parsing rule
-        menu.addItem(async (item: MenuItem) => {
+        menu.addItem((item: MenuItem) => {
             item.setTitle('Convert to geolocation');
             item.setIcon('search');
             item.setSection('mapview');
             item.onClick(async () => {
-                urlConvertor.convertUrlAtCursorToGeolocation(editor, file);
+                await urlConvertor.convertUrlAtCursorToGeolocation(
+                    editor,
+                    file,
+                );
             });
         });
 
@@ -205,7 +251,7 @@ export function addUrlConversionItems(
             if (clipboardLocation instanceof Promise)
                 clipboardLocation = await clipboardLocation;
             if (clipboardLocation)
-                utils.insertLocationToEditor(
+                await utils.insertLocationToEditor(
                     app,
                     clipboardLocation.location,
                     editor,
@@ -252,7 +298,7 @@ export function addNewNoteItems(
                 settings.frontMatterKey,
                 settings.newNoteTemplate,
             );
-            mapContainer.goToFile(
+            await mapContainer.goToFile(
                 file,
                 utils.mouseEventToOpenMode(settings, ev, 'openNote'),
                 async (editor) =>
@@ -279,7 +325,7 @@ export function addNewNoteItems(
                 settings.frontMatterKey,
                 settings.newNoteTemplate,
             );
-            mapContainer.goToFile(
+            await mapContainer.goToFile(
                 file,
                 utils.mouseEventToOpenMode(settings, ev, 'openNote'),
                 async (editor) =>
@@ -313,7 +359,7 @@ export function addCopyGeolocationItems(
                     label: 'Select a name for the new marker:',
                     existingText: '',
                     onOk: (text: string) => {
-                        navigator.clipboard.writeText(
+                        void navigator.clipboard.writeText(
                             `[${text}](geo:${locationString})`,
                         );
                     },
@@ -327,7 +373,7 @@ export function addCopyGeolocationItems(
         item.setIcon('copy');
         item.setSection('copy');
         item.onClick((_ev) => {
-            navigator.clipboard.writeText(
+            void navigator.clipboard.writeText(
                 `---\nlocation: "${locationString}"\n---\n\n`,
             );
         });
@@ -376,7 +422,7 @@ export function addImport(
         item.setTitle('Import geolocations from file...');
         item.setIcon('map-pin-plus-inside');
         item.setSection('mapview');
-        item.onClick(async (evt: MouseEvent) => {
+        item.onClick(async (_evt: MouseEvent) => {
             const dialog = new SvelteModal(
                 ImportDialog,
                 app,
@@ -400,14 +446,14 @@ export function populateOpenNote(
         item.setIcon('file');
         item.setSection('open-note');
         item.onClick(async (evt: MouseEvent) => {
-            mapContainer.goToMarker(
+            await mapContainer.goToMarker(
                 fileMarker,
                 utils.mouseEventToOpenMode(settings, evt, 'openNote'),
                 true,
             );
         });
         addPatchyMiddleClickHandler(item, menu, async (evt: MouseEvent) => {
-            mapContainer.goToMarker(
+            await mapContainer.goToMarker(
                 fileMarker,
                 utils.mouseEventToOpenMode(settings, evt, 'openNote'),
                 true,
@@ -417,7 +463,7 @@ export function populateOpenNote(
 }
 
 export function populateRename(
-    mapContainer: MapContainer,
+    _mapContainer: MapContainer,
     fileMarker: FileMarker,
     menu: Menu,
     settings: PluginSettings,
@@ -429,7 +475,7 @@ export function populateRename(
         item.setIcon('folder-pen');
         item.setSection('open-note');
         item.onClick(async (_evt: MouseEvent) => {
-            renameMarker(fileMarker, settings, app, plugin);
+            await renameMarker(fileMarker, settings, app, plugin);
         });
     });
 }
@@ -438,9 +484,9 @@ export function addStartEditMode(
     mapContainer: MapContainer,
     fileMarker: FileMarker,
     menu: Menu,
-    settings: PluginSettings,
-    app: App,
-    plugin: MapViewPlugin,
+    _settings: PluginSettings,
+    _app: App,
+    _plugin: MapViewPlugin,
 ) {
     if (!fileMarker.file) return;
     if (!mapContainer.viewSettings.showEdit) return;
@@ -459,14 +505,14 @@ export function addStartEditMode(
 function addPatchyMiddleClickHandler(
     item: MenuItem,
     menu: Menu,
-    handler: (ev: MouseEvent) => void,
+    handler: (ev: MouseEvent) => void | Promise<void>,
 ) {
-    const itemDom = (item as any).dom as HTMLDivElement;
+    const itemDom = item.dom;
     if (itemDom) {
         itemDom.addEventListener('mousedown', (ev: MouseEvent) => {
             if (ev.button === 1) {
-                menu.close();
-                handler(ev);
+                menu.hide();
+                void handler(ev);
             }
         });
     }
@@ -501,7 +547,7 @@ export function populateRouting(
                 item.setTitle('Route to point');
                 item.setSection('mapview');
                 item.setIcon('milestone');
-                const submenu = (item as any).setSubmenu();
+                const submenu = item.setSubmenu();
                 populateRouteToPoint(
                     mapContainer,
                     geolocation,
@@ -564,13 +610,34 @@ export function populateRouteToPoint(
     menu.addItem((item: MenuItem) => {
         item.setTitle('With external service');
         item.onClick(() => {
+            if (
+                !Number.isFinite(routingSource.lat) ||
+                !Number.isFinite(routingSource.lng) ||
+                !Number.isFinite(geolocation.lat) ||
+                !Number.isFinite(geolocation.lng)
+            ) {
+                new Notice('Cannot open route: invalid coordinates.');
+                return;
+            }
             const routingTemplate = settings.routingUrl;
             const url = routingTemplate
-                .replace('{x0}', routingSource.lat.toString())
-                .replace('{y0}', routingSource.lng.toString())
-                .replace('{x1}', geolocation.lat.toString())
-                .replace('{y1}', geolocation.lng.toString());
-            open(url);
+                .replace(
+                    /{x0}/g,
+                    encodeURIComponent(routingSource.lat.toString()),
+                )
+                .replace(
+                    /{y0}/g,
+                    encodeURIComponent(routingSource.lng.toString()),
+                )
+                .replace(
+                    /{x1}/g,
+                    encodeURIComponent(geolocation.lat.toString()),
+                )
+                .replace(
+                    /{y1}/g,
+                    encodeURIComponent(geolocation.lng.toString()),
+                );
+            openSafeExternalUrl(url);
         });
     });
     const profiles = settings.routingGraphHopperProfiles.split(',');
@@ -579,7 +646,7 @@ export function populateRouteToPoint(
         menu.addItem((item: MenuItem) => {
             item.setTitle(`GraphHopper: ${cleanedProfile}`);
             item.onClick(() => {
-                doRouting(
+                void doRouting(
                     routingSource,
                     geolocation,
                     'graphhopper',
@@ -616,7 +683,7 @@ export function addMarkerAddToNote(
             const heading =
                 mapContainer.display.controls.editModeTools.noteHeading;
             const tags = mapContainer.display.controls.editModeTools.tags;
-            createMarkerInFile(
+            void createMarkerInFile(
                 geolocation,
                 file,
                 heading,
@@ -635,7 +702,7 @@ export function addPathAddToNote(
     mapContainer: MapContainer,
     settings: settings.PluginSettings,
     app: App,
-    plugin: MapViewPlugin,
+    _plugin: MapViewPlugin,
     doAfterAdd: () => void,
 ) {
     const enabled =
@@ -650,7 +717,14 @@ export function addPathAddToNote(
             const heading =
                 mapContainer.display.controls.editModeTools.noteHeading;
             const tags = mapContainer.display.controls.editModeTools.tags;
-            createGeoJsonInFile(geojson, file, heading, tags, app, settings);
+            void createGeoJsonInFile(
+                geojson,
+                file,
+                heading,
+                tags,
+                app,
+                settings,
+            );
             if (doAfterAdd) doAfterAdd();
         });
     });
@@ -694,19 +768,19 @@ export function addMapContextMenuItems(
 export function addPathContextMenuItems(
     menu: Menu,
     layer: GeoJsonLayer,
-    leafletLayer: leaflet.Layer,
+    _leafletLayer: leaflet.Layer,
     mouseEvent: MouseEvent,
     mapContainer: MapContainer,
     settings: settings.PluginSettings,
     app: App,
-    plugin: MapViewPlugin,
+    _plugin: MapViewPlugin,
 ) {
     // In the case of an embedded JSON...
     if (layer.sourceType === 'geojson' && layer.fileLocation > 0) {
         menu.addItem((item: MenuItem) => {
             item.setTitle('Go to path definition');
             item.onClick(() => {
-                mapContainer.goToMarker(
+                void mapContainer.goToMarker(
                     layer,
                     utils.mouseEventToOpenMode(
                         settings,
@@ -728,7 +802,7 @@ export function addPathContextMenuItems(
             file: TFile;
             position: Pos | null;
         };
-        let results: FoundFile[] = [];
+        const results: FoundFile[] = [];
         for (const file of app.vault.getFiles()) {
             const linksFrom = app.metadataCache.getFileCache(file);
             const linksWithPosition = [
@@ -764,7 +838,7 @@ export function addPathContextMenuItems(
                             evt as MouseEvent,
                             'openNote',
                         );
-                        mapContainer.goToFile(
+                        void mapContainer.goToFile(
                             reference.file,
                             openMode,
                             async (editor) => {
@@ -787,7 +861,7 @@ export function addPathContextMenuItems(
             } else {
                 menu.addItem((item: MenuItem) => {
                     item.setTitle('Go to reference...');
-                    const submenu = (item as any).setSubmenu();
+                    const submenu = item.setSubmenu();
                     for (const reference of results)
                         addRefernece(submenu, reference, false);
                 });
@@ -800,14 +874,13 @@ export function addPathContextMenuItems(
         menu.addItem((item: MenuItem) => {
             item.setTitle('Reveal in file explorer');
             item.onClick(() => {
-                if (!(app.vault as any)?.config?.showUnsupportedFiles)
+                if (!app.vault.config?.showUnsupportedFiles)
                     new Notice(
                         'Some file types can only be displayed if you turn on "detect all file extensions" in the Obsidian "Files and links" settings.',
                         60 * 1000,
                     );
-                const fileExplorer = (
-                    app as any
-                )?.internalPlugins?.getEnabledPluginById('file-explorer');
+                const fileExplorer =
+                    app.internalPlugins?.getEnabledPluginById('file-explorer');
                 fileExplorer?.revealInFolder(layer.file);
             });
         });

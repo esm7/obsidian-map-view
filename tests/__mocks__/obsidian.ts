@@ -110,6 +110,8 @@ export class PopoverSuggest<T> {
     selectSuggestion(_value: T, _evt: MouseEvent | KeyboardEvent) {}
 }
 
+export class EditorSuggest<T> extends PopoverSuggest<T> {}
+
 export class Scope {}
 
 export class TextComponent {
@@ -129,7 +131,10 @@ export class TextComponent {
 }
 
 export class Notice {
-    constructor(_message: string, _timeout?: number) {}
+    message: string;
+    constructor(message: string, _timeout?: number) {
+        this.message = message;
+    }
 }
 
 export class Menu {
@@ -154,11 +159,28 @@ export class MenuItem {
 
 export class FileView extends ItemView {}
 
+export class QueryController {}
+
+export class BasesView {
+    controller: any;
+    config: any = {
+        get: (): unknown => undefined,
+        set: () => {},
+    };
+    data: any = null;
+    constructor(controller?: any) {
+        this.controller = controller;
+    }
+}
+
 export class Modal {
     app: App;
     contentEl: HTMLElement = document.createElement('div');
     constructor(app: App) {
         this.app = app;
+    }
+    setTitle(_title: string) {
+        return this;
     }
     open() {}
     close() {}
@@ -166,13 +188,38 @@ export class Modal {
     onClose() {}
 }
 
+export class MarkdownRenderChild extends Component {
+    containerEl: HTMLElement;
+    constructor(containerEl: HTMLElement) {
+        super();
+        this.containerEl = containerEl;
+    }
+}
+
+export async function request(_options: any): Promise<string> {
+    return '';
+}
+
+export async function requestUrl(
+    _options: any,
+): Promise<{ text: string; status: number }> {
+    return { text: '', status: 200 };
+}
+
+export function requireApiVersion(_version: string): boolean {
+    return true;
+}
+
 export class Setting {
+    containerEl: HTMLElement;
     settingEl: HTMLElement = document.createElement('div');
     infoEl: HTMLElement = document.createElement('div');
     nameEl: HTMLElement = document.createElement('div');
     descEl: HTMLElement = document.createElement('div');
     controlEl: HTMLElement = document.createElement('div');
-    constructor(_container: HTMLElement) {}
+    constructor(container: HTMLElement) {
+        this.containerEl = container;
+    }
     setName(_name: string) {
         return this;
     }
@@ -233,7 +280,7 @@ export function parseLinktext(_linktext: string) {
     return { path: _linktext, subpath: '' };
 }
 
-export function resolveSubpath(_cache: any, _subpath: string) {
+export function resolveSubpath(_cache: any, _subpath: string): null {
     return null;
 }
 
@@ -278,7 +325,7 @@ export type ReferenceCache = {
     displayText?: string;
     position: any;
 };
-export type MarkdownFileInfo = {};
+export type MarkdownFileInfo = Record<string, unknown>;
 export type ObsidianProtocolData = Record<string, string>;
 export type MarkdownPostProcessorContext = {
     docId: string;
@@ -287,4 +334,4 @@ export type MarkdownPostProcessorContext = {
     addChild(_child: any): void;
     getSectionInfo(_el: HTMLElement): any;
 };
-export type ViewState = {};
+export type ViewState = Record<string, unknown>;

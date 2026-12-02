@@ -6,6 +6,19 @@ An **interactive map plugin** for [Obsidian.md](https://obsidian.md/) that trans
 
 ![](docs/img/sample.png)
 
+## Network & Privacy Disclosure
+
+All outbound network requests are limited to the services below—there is **no telemetry, analytics, or background vault exfiltration**.
+
+| Feature                      | Endpoints                                                                                                                                            | Trigger                                                                                                                  | Data Sent & Safeguards                                                                                                                                                                                                             |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Map tiles**                | `basemaps.cartocdn.com` (default) or user-configured `mapSources`                                                                                    | Automatic when rendering uncached map viewports or during explicit offline download jobs                                 | Viewport tile coordinates (`z/x/y`) and IP only — no note text, filenames, or tags                                                                                                                                                 |
+| **Geocoding**                | `nominatim.openstreetmap.org` (requires configured email), `maps.googleapis.com` (Google Geocoding REST), or `places.googleapis.com` (Google Places) | Explicit search/convert commands or typing inside an empty `[label](geo:)` link                                          | Search query + required email (Nominatim), or query + optional viewport bounds / `locationBias` & field mask (Google REST APIs; API key redacted from errors); URLs, existing geolinks, and raw coordinates never leave the device |
+| **Routing**                  | `graphhopper.com`                                                                                                                                    | Explicit "Route to point" or CLI `mv-calc-route` commands                                                                | Origin/destination coordinates and API key (redacted from logs and errors)                                                                                                                                                         |
+| **Custom `fetch` URL rules** | User-configured URLs (none enabled by default)                                                                                                       | Convert/paste/search actions or typing a matching URL inside an empty `[label](geo:)` link (never on editor right-click) | HTTPS-only with best-effort client-side private/loopback/internal IP & hostname guard (does not intercept DNS rebinding or server-side HTTP redirects inside Obsidian's `requestUrl`)                                              |
+
+API keys are password-masked in settings and stored in `<configDir>/plugins/obsidian-map-view/data.json` (review Obsidian Sync plugin-settings sync if storing keys).
+
 ## What It Does
 
 Map View searches your notes for geolocations and paths, places them on an interactive map, and gives you powerful tools to interact with them:

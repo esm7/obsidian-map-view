@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('leaflet', async (importOriginal) => {
     const actual = await importOriginal<typeof import('leaflet')>();
@@ -14,12 +14,16 @@ vi.mock('leaflet', async (importOriginal) => {
     };
 });
 
+import * as leaflet from 'leaflet';
+import { FileMarker } from 'src/fileMarker';
 import {
     checkTagPatternMatch,
-    IconFactory,
+    createIconElement,
     getIconFromOptions,
     getIconFromRules,
+    IconFactory,
 } from 'src/markerIcons';
+import { makeFile } from './testHelpers';
 
 describe('checkTagPatternMatch', () => {
     it('returns true for exact match', () => {
@@ -418,5 +422,196 @@ describe('getIconFromRules', () => {
             factory,
         );
         expect(iconWithBadge.createIcon).not.toBe(iconNoBadge.createIcon);
+    });
+
+    it('prevents leaflet-extra-markers _createInner XSS by clearing icon and stripping unsafe fields', () => {
+        const hostileSpec = {
+            prefix: 'fas',
+            icon: '"><img src=x onerror=alert(1)>',
+            markerColor: 'blue',
+            name: '<img src=x onerror=alert(2)>',
+            number: '<script>alert(3)</script>',
+            extraClasses: '"><svg onload=alert(4)>',
+        } as unknown as Parameters<typeof getIconFromOptions>[0];
+        const icon = getIconFromOptions(
+            hostileSpec,
+            [],
+            factory,
+        ) as unknown as {
+            options: Record<string, unknown>;
+        };
+        expect(icon.options.icon).toBe('');
+        expect(icon.options.name).toBeUndefined();
+        expect(icon.options.number).toBeUndefined();
+        expect(icon.options.extraClasses).toBeUndefined();
+    });
+
+    it('sanitizes hostile HTML in inert document before importing into target document', () => {
+        const container = document.createElement('div') as HTMLDivElement & {
+            createDiv: () => HTMLDivElement;
+        };
+        container.createDiv = () => {
+            const d = document.createElement('div');
+            container.appendChild(d);
+            return d;
+        };
+        const fakeDivIcon = {
+            options: {
+                html: '<span>ok</span><img src="x" onerror="alert(1)"><svg><script>alert(2)</script><path d="M0 0"></path></svg>',
+            },
+        } as unknown as Parameters<typeof createIconElement>[1];
+        const el = createIconElement(container, fakeDivIcon);
+        expect(el.querySelector('img')).toBeNull();
+        expect(el.querySelector('script')).toBeNull();
+        expect(el.querySelector('span')?.textContent).toBe('ok');
+        expect(el.querySelector('svg path')).not.toBeNull();
+    });
+
+    it('sanitizes custom innerHTML when icon is omitted and forwards documented ExtraMarkers options', () => {
+        const icon = getIconFromOptions(
+            {
+                markerColor: 'red',
+                shape: 'circle',
+                innerHTML:
+                    '<span class="custom-pin">★</span><img src="x" onerror="alert(1)"><script>alert(2)</script>',
+                tooltipAnchor: [16, -28],
+                bgPos: [0, 0],
+                svg: true,
+                iconRotate: 45,
+                number: '42',
+                extraClasses: 'my-marker',
+                className: 'custom-class',
+            } as any,
+            [],
+            factory,
+        ) as unknown as {
+            options: Record<string, unknown>;
+        };
+        expect(icon.options.innerHTML).toBe(
+            '<span class="custom-pin">★</span>',
+        );
+        expect(icon.options.tooltipAnchor).toEqual([16, -28]);
+        expect(icon.options.bgPos).toEqual([0, 0]);
+        expect(icon.options.svg).toBe(true);
+        expect(icon.options.iconRotate).toBe(45);
+        expect(icon.options.number).toBe('42');
+        expect(icon.options.extraClasses).toBe('my-marker');
+        expect(icon.options.className).toBe('custom-class');
+    });
+
+    it('preserves safe https and raster data-URI <img> tags in custom innerHTML while stripping event handlers and unsafe image sources with a warning', () => {
+        const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const icon = getIconFromOptions(
+                {
+                    markerColor: 'blue',
+                    innerHTML:
+                        '<img src="https://example.com/pin.png" alt="Pin" width="24" onerror="alert(1)">' +
+                        '<img src="data:image/png;base64,iVBORw0KGgo=" alt="Inline">' +
+                        '<img src="data:image/svg+xml;base64,PHN2Zy8+">' +
+                        '<img src="javascript:alert(2)">',
+                } as any,
+                [],
+                factory,
+            ) as unknown as { options: { innerHTML?: string } };
+
+            expect(icon.options.innerHTML).toContain(
+                'src="https://example.com/pin.png"',
+            );
+            expect(icon.options.innerHTML).toContain('alt="Pin"');
+            expect(icon.options.innerHTML).toContain('width="24"');
+            expect(icon.options.innerHTML).toContain(
+                'src="data:image/png;base64,iVBORw0KGgo="',
+            );
+            expect(icon.options.innerHTML).not.toContain('onerror');
+            expect(icon.options.innerHTML).not.toContain('svg+xml');
+            expect(icon.options.innerHTML).not.toContain('javascript:');
+            expect(warnSpy).toHaveBeenCalledWith(
+                expect.stringContaining('stripped'),
+            );
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
+    it('FileMarker.isSame detects icon-only changes on ExtraMarkers and simple-circle icons even when colors match', () => {
+        const file = makeFile('place.md');
+        const loc = new leaflet.LatLng(52.52, 13.405);
+
+        const m1 = new FileMarker(file, loc);
+        m1.icon = getIconFromOptions(
+            {
+                prefix: 'fas',
+                icon: 'fa-circle',
+                markerColor: 'blue',
+                iconColor: 'white',
+            },
+            [],
+            factory,
+        );
+
+        const m2Same = new FileMarker(file, loc);
+        m2Same.icon = getIconFromOptions(
+            {
+                prefix: 'fas',
+                icon: 'fa-circle',
+                markerColor: 'blue',
+                iconColor: 'white',
+            },
+            [],
+            factory,
+        );
+        expect(m1.isSame(m2Same)).toBe(true);
+
+        const m2DifferentFa = new FileMarker(file, loc);
+        m2DifferentFa.icon = getIconFromOptions(
+            {
+                prefix: 'fas',
+                icon: 'fa-star',
+                markerColor: 'blue',
+                iconColor: 'white',
+            },
+            [],
+            factory,
+        );
+        expect(m1.isSame(m2DifferentFa)).toBe(false);
+
+        const mEmoji1 = new FileMarker(file, loc);
+        mEmoji1.icon = getIconFromOptions(
+            { icon: '☕', markerColor: 'blue', iconColor: 'white' },
+            [],
+            factory,
+        );
+        const mEmoji2 = new FileMarker(file, loc);
+        mEmoji2.icon = getIconFromOptions(
+            { icon: '🍺', markerColor: 'blue', iconColor: 'white' },
+            [],
+            factory,
+        );
+        expect(mEmoji1.isSame(mEmoji2)).toBe(false);
+
+        const mCircle1 = new FileMarker(file, loc);
+        mCircle1.icon = getIconFromOptions(
+            {
+                shape: 'simple-circle',
+                icon: '☕',
+                markerColor: 'blue',
+                iconColor: 'white',
+            },
+            [],
+            factory,
+        );
+        const mCircle2 = new FileMarker(file, loc);
+        mCircle2.icon = getIconFromOptions(
+            {
+                shape: 'simple-circle',
+                icon: '🍺',
+                markerColor: 'blue',
+                iconColor: 'white',
+            },
+            [],
+            factory,
+        );
+        expect(mCircle1.isSame(mCircle2)).toBe(false);
     });
 });

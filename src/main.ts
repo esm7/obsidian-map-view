@@ -1,10 +1,13 @@
 import {
+    App,
     Editor,
     FileView,
     MarkdownView,
+    Modal,
     Platform,
     type MarkdownFileInfo,
     Menu,
+    Setting,
     TFile,
     Plugin,
     WorkspaceLeaf,
@@ -74,6 +77,42 @@ import { MapPreviewPopup } from 'src/mapPreviewPopup';
 import { LayerCache } from 'src/layerCache';
 import { BaseGeoLayer, cacheTagsFromLayers } from 'src/baseGeoLayer';
 import { makeSettingsReactive } from 'src/settingsReactive.svelte';
+
+class ConfirmTrackModal extends Modal {
+    private onConfirm: () => void;
+
+    constructor(app: App, onConfirm: () => void) {
+        super(app);
+        this.onConfirm = onConfirm;
+    }
+
+    onOpen() {
+        this.setTitle('Start real-time location tracking?');
+        const { contentEl } = this;
+        contentEl.createEl('p', {
+            text: 'An external link requested real-time GPS tracking in Map View. Confirming will pan the map to your live location and request map tiles for that area.',
+        });
+        new Setting(contentEl)
+            .addButton((btn) =>
+                btn.setButtonText('Cancel').onClick(() => {
+                    this.close();
+                }),
+            )
+            .addButton((btn) =>
+                btn
+                    .setButtonText('Start tracking')
+                    .setCta()
+                    .onClick(() => {
+                        this.close();
+                        this.onConfirm();
+                    }),
+            );
+    }
+
+    onClose() {
+        this.contentEl.empty();
+    }
+}
 
 export default class MapViewPlugin extends Plugin {
     settings: PluginSettings;
@@ -153,14 +192,19 @@ export default class MapViewPlugin extends Plugin {
                             false,
                         );
                     } else if (params.mvaction === 'track') {
-                        let newState: Partial<MapState> = {
-                            followMyLocation: true,
-                        };
-                        await this.openMapWithState(
-                            newState as MapState,
-                            'replaceCurrent',
-                            false,
-                        );
+                        // Require explicit confirmation before starting real-time GPS tracking
+                        // from an external URI, as tile requests at the tracked location could
+                        // disclose the user's coordinates to the tile provider.
+                        new ConfirmTrackModal(this.app, () => {
+                            const newState: Partial<MapState> = {
+                                followMyLocation: true,
+                            };
+                            void this.openMapWithState(
+                                newState as MapState,
+                                'replaceCurrent',
+                                false,
+                            );
+                        }).open();
                     } else {
                         const state = stateFromParsedUrl(params);
                         // If a saved URL is opened in another device on which there aren't the same sources, use
@@ -763,25 +807,36 @@ export default class MapViewPlugin extends Plugin {
             this.app.workspace.on(
                 'editor-paste',
                 (evt: ClipboardEvent, editor: Editor) => {
+                    if (evt.defaultPrevented) return;
                     if (this.settings.fixFrontMatterOnPaste) {
-                        const text = evt.clipboardData.getData('text');
+                        const text = evt.clipboardData?.getData('text');
                         if (text) {
                             const inlineMatch = matchInlineLocation(text);
                             if (inlineMatch && inlineMatch.length > 0) {
                                 const file = utils.getFile(this.app);
-                                // The pasted text contains an inline location, so try to help the user by verifying
-                                // a frontmatter exists
-                                if (
-                                    utils.verifyOrAddFrontMatterForInline(
-                                        this.app,
-                                        editor,
-                                        file,
-                                        this.settings,
-                                    )
-                                ) {
-                                    new Notice(
-                                        "The note's front matter was updated to denote locations are present",
-                                    );
+                                if (file) {
+                                    // The pasted text contains an inline location, so try to help the user by verifying
+                                    // a frontmatter exists without interfering with Obsidian's native paste handling
+                                    void utils
+                                        .verifyOrAddFrontMatterForInline(
+                                            this.app,
+                                            editor,
+                                            file,
+                                            this.settings,
+                                        )
+                                        .then((updated) => {
+                                            if (updated) {
+                                                new Notice(
+                                                    "The note's front matter was updated to denote locations are present",
+                                                );
+                                            }
+                                        })
+                                        .catch((e) => {
+                                            console.error(
+                                                'Map View: failed to update front matter on paste:',
+                                                e,
+                                            );
+                                        });
                                 }
                             }
                         }
