@@ -1,4 +1,4 @@
-import { App, AbstractInputSuggest } from 'obsidian';
+import { AbstractInputSuggest, App } from 'obsidian';
 
 export class SimpleInputSuggest extends AbstractInputSuggest<string> {
     private options: string[];
@@ -21,7 +21,7 @@ export class SimpleInputSuggest extends AbstractInputSuggest<string> {
         );
     }
 
-    selectSuggestion(value: string, evt: MouseEvent | KeyboardEvent): void {
+    selectSuggestion(value: string, _evt: MouseEvent | KeyboardEvent): void {
         this.action(value);
     }
 

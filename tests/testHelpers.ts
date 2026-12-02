@@ -2,8 +2,9 @@
  * Shared test helpers used across multiple test suites.
  * Import these rather than re-defining them locally.
  */
-import { vi } from 'vitest';
+
 import { App, TFile } from 'obsidian';
+import { vi } from 'vitest';
 
 /**
  * Build a mock App whose metadataCache and vault behave predictably.

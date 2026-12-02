@@ -1,8 +1,9 @@
-import { App } from 'obsidian';
-import { type DisplayRule, type IconBadgeOptions } from 'src/settings';
-import { Query } from 'src/query';
-import { BaseGeoLayer } from 'src/baseGeoLayer';
 import { type PathOptions } from 'leaflet';
+import { App } from 'obsidian';
+import { BaseGeoLayer } from 'src/baseGeoLayer';
+import { type IconOptions } from 'src/markerIcons';
+import { Query } from 'src/query';
+import { type DisplayRule, type IconBadgeOptions } from 'src/settings';
 
 export class DisplayRulesCache {
     private displayRuleQueries: Query[] = [];
@@ -22,16 +23,19 @@ export class DisplayRulesCache {
         this.displayRules = displayRules;
     }
 
-    public getDefaults(): [any, PathOptions, IconBadgeOptions[]] {
+    public getDefaults(): [IconOptions, PathOptions, IconBadgeOptions[]] {
         const defaultRule = this.displayRules.find(
             (rule) => rule.preset == true,
         );
-        let iconDetails: any = Object.assign({}, defaultRule.iconDetails);
-        let pathOptions: PathOptions = Object.assign(
+        const iconDetails: IconOptions = Object.assign(
+            {},
+            defaultRule.iconDetails as IconOptions,
+        );
+        const pathOptions: PathOptions = Object.assign(
             {},
             defaultRule.pathOptions,
         );
-        let badgeOptions: IconBadgeOptions[] = [];
+        const badgeOptions: IconBadgeOptions[] = [];
         return [iconDetails, pathOptions, badgeOptions];
     }
 
@@ -42,7 +46,9 @@ export class DisplayRulesCache {
      * and adds additional badge options.
      * The result (=the accumulated icon details, accumulated path options and list of badge options) is returned.
      */
-    public runOn(layer: BaseGeoLayer): [any, PathOptions, IconBadgeOptions[]] {
+    public runOn(
+        layer: BaseGeoLayer,
+    ): [IconOptions, PathOptions, IconBadgeOptions[]] {
         let [iconDetails, pathOptions, badgeOptions] = this.getDefaults();
         if (this.displayRuleQueries.length != this.displayRules.length)
             throw new Error(
@@ -58,7 +64,7 @@ export class DisplayRulesCache {
                         iconDetails = Object.assign(
                             {},
                             iconDetails,
-                            rule.iconDetails,
+                            rule.iconDetails as IconOptions,
                         );
                     if (rule.pathOptions)
                         pathOptions = Object.assign(

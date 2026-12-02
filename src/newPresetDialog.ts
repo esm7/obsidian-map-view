@@ -1,8 +1,7 @@
-import { Modal, App, TextComponent, ButtonComponent } from 'obsidian';
-
-import { type PluginSettings } from 'src/settings';
-import { type MapState } from 'src/mapState';
+import { App, ButtonComponent, Modal, TextComponent } from 'obsidian';
 import MapViewPlugin from 'src/main';
+import { type MapState } from 'src/mapState';
+import { type PluginSettings } from 'src/settings';
 
 export class NewPresetDialog extends Modal {
     private plugin: MapViewPlugin;
@@ -28,9 +27,9 @@ export class NewPresetDialog extends Modal {
         let statusLabel: HTMLDivElement = null;
         const grid = this.contentEl.createDiv({ cls: 'newPresetDialogGrid' });
         const row1 = grid.createDiv({ cls: 'newPresetDialogLine' });
-        const row2 = grid.createDiv({ cls: 'newPresetDialogLine' });
+        grid.createDiv({ cls: 'newPresetDialogLine' });
         const row3 = grid.createDiv({ cls: 'newPresetDialogLine' });
-        let name = new TextComponent(row1).onChange((value) => {
+        const name = new TextComponent(row1).onChange((value) => {
             if (value == 'Default' || value.length === 0)
                 saveButton.disabled = true;
             else saveButton.disabled = false;
@@ -40,14 +39,14 @@ export class NewPresetDialog extends Modal {
                 );
             else statusLabel.setText('');
         });
-        name.inputEl.style.width = '100%';
+        name.inputEl.addClass('mv-new-preset-input');
         name.inputEl.addEventListener('keypress', (ev: KeyboardEvent) => {
             if (ev.key == 'Enter') saveButton.buttonEl.click();
         });
-        let saveButton = new ButtonComponent(row3)
+        const saveButton = new ButtonComponent(row3)
             .setButtonText('Save')
             .onClick(async () => {
-                let existingPreset = this.findPresetByName(name.getValue());
+                const existingPreset = this.findPresetByName(name.getValue());
                 let newState = { ...this.stateToSave, name: name.getValue() };
                 if (existingPreset) {
                     Object.assign(existingPreset, newState);

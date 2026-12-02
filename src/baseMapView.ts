@@ -1,15 +1,15 @@
 import {
     ItemView,
-    MenuItem,
-    Menu,
-    TFile,
-    WorkspaceLeaf,
     MarkdownView,
+    Menu,
+    MenuItem,
+    TFile,
+    Vault,
+    type ViewStateResult,
+    WorkspaceLeaf,
 } from 'obsidian';
-import * as leaflet from 'leaflet';
 // Ugly hack for obsidian-leaflet compatability, see https://github.com/esm7/obsidian-map-view/issues/6
-// @ts-ignore
-import * as leafletFullscreen from 'leaflet-fullscreen';
+import 'leaflet-fullscreen';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-geosearch/dist/geosearch.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
@@ -17,13 +17,12 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import 'leaflet.markercluster';
 
 import * as consts from 'src/consts';
-import { type MapState, mergeStates, copyState } from 'src/mapState';
-import { type PluginSettings } from 'src/settings';
 import MapViewPlugin from 'src/main';
-import * as utils from 'src/utils';
-import { openManagerDialog } from 'src/offlineTiles.svelte';
-
 import { MapContainer, type ViewSettings } from 'src/mapContainer';
+import { copyState, type MapState, mergeStates } from 'src/mapState';
+import { openManagerDialog } from 'src/offlineTiles.svelte';
+import { type PluginSettings } from 'src/settings';
+import * as utils from 'src/utils';
 
 /*
  * The base class for all of the Map View views.
@@ -71,28 +70,31 @@ export abstract class BaseMapView extends ItemView {
                     viewState.state as MapState,
                     partialState,
                 );
-                this.leaf.setViewState({ ...viewState, state: newState });
+                void this.leaf.setViewState({ ...viewState, state: newState });
                 return newState;
             }
             return null;
         };
 
-        this.app.workspace.on(
-            'file-open',
-            async (file: TFile) => await this.onFileOpen(file),
+        this.registerEvent(
+            this.app.workspace.on('file-open', (file: TFile) => {
+                void this.onFileOpen(file);
+            }),
         );
-        this.app.workspace.on(
-            'active-leaf-change',
-            async (leaf: WorkspaceLeaf) => {
-                if (leaf.view instanceof MarkdownView) {
-                    const file = leaf.view.file;
-                    this.onFileOpen(file);
-                }
-            },
+        this.registerEvent(
+            this.app.workspace.on(
+                'active-leaf-change',
+                (leaf: WorkspaceLeaf) => {
+                    if (leaf?.view instanceof MarkdownView) {
+                        const file = leaf.view.file;
+                        void this.onFileOpen(file);
+                    }
+                },
+            ),
         );
     }
 
-    onPaneMenu(menu: Menu, source: 'more-options' | 'tab-header' | string) {
+    onPaneMenu(menu: Menu, source: string) {
         menu.addItem((item: MenuItem) => {
             item.setTitle('Copy Map View URL').onClick(() => {
                 this.mapContainer.copyStateUrl();
@@ -117,11 +119,15 @@ export abstract class BaseMapView extends ItemView {
         });
         menu.addItem((item: MenuItem) => {
             item.setTitle('Highlight offline tiles').onClick(() => {
-                document.body.classList.toggle('mv-highlight-offline');
+                this.containerEl.doc.body.classList.toggle(
+                    'mv-highlight-offline',
+                );
             });
             item.setIcon('scan');
             item.setChecked(
-                document.body.classList.contains('mv-highlight-offline'),
+                this.containerEl.doc.body.classList.contains(
+                    'mv-highlight-offline',
+                ),
             );
         });
         super.onPaneMenu(menu, source);
@@ -132,7 +138,7 @@ export abstract class BaseMapView extends ItemView {
      * You should *not* call it directly, but rather through this.leaf.setViewState(state), which will
      * take care of preserving the Obsidian history if required.
      */
-    async setState(state: MapState, result: any) {
+    async setState(state: MapState, result: ViewStateResult) {
         if (this.shouldSaveToHistory(state)) {
             result.history = true;
             this.lastSavedState = copyState(state);
@@ -189,11 +195,13 @@ export abstract class BaseMapView extends ItemView {
         if (settings.chosenMapMode === 'light') return false;
 
         // Auto mode - check if the theme is dark
-        const theme = (this.app.vault as any).getConfig('theme');
+        const theme = (
+            this.app.vault as Vault & { getConfig?: (key: string) => unknown }
+        ).getConfig?.('theme');
         if (theme === 'obsidian') return true;
         else if (theme === 'moonstone') return false;
         else if (theme === 'system')
-            return !document.body.classList.contains('theme-light');
+            return !this.containerEl.doc.body.classList.contains('theme-light');
 
         return false;
     }
@@ -216,9 +224,9 @@ export abstract class BaseMapView extends ItemView {
         if (this.getState().followActiveNote) {
             if (file) {
                 if (!this.leaf || this.leaf.view == null) return;
-                let viewState = this.leaf?.getViewState();
+                const viewState = this.leaf?.getViewState();
                 if (viewState) {
-                    let mapState = viewState.state as MapState;
+                    const mapState = viewState.state as MapState;
                     const newQuery = utils.replaceFollowActiveNoteQuery(
                         file,
                         this.mapContainer.settings,
@@ -233,7 +241,7 @@ export abstract class BaseMapView extends ItemView {
                         this.mapContainer.viewSettings.autoZoom
                     ) {
                         mapState.query = newQuery;
-                        this.mapContainer.internalSetViewState(
+                        await this.mapContainer.internalSetViewState(
                             mapState,
                             true,
                             true,

@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
 import * as regex from 'src/regex';
+import { describe, expect, it } from 'vitest';
 
 describe('INLINE_LOCATION_WITH_TAGS', () => {
     it('extracts name, lat, lng, and tags', () => {

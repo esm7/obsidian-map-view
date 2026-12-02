@@ -1,0 +1,105 @@
+{
+    "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+    "vcs": {
+        "enabled": true,
+        "clientKind": "git",
+        "useIgnoreFile": true
+    },
+    "files": {
+        "includes": [
+            "src/**/*.ts",
+            "tests/**/*.ts",
+            "styles.css",
+            "manifest.json"
+        ],
+        "ignoreUnknown": true
+    },
+    "formatter": {
+        "enabled": false
+    },
+    "linter": {
+        "enabled": true,
+        "rules": {
+            "preset": "recommended",
+            "security": {
+                "preset": "recommended",
+                "noGlobalEval": "error"
+            },
+            "suspicious": {
+                "preset": "recommended",
+                "noExplicitAny": "error",
+                "noConsole": {
+                    "level": "error",
+                    "options": {
+                        "allow": ["warn", "error", "debug"]
+                    }
+                },
+                "noAlert": "error",
+                "noVar": "error",
+                "noDoubleEquals": "off",
+                "noAssignInExpressions": "error",
+                "noShadowRestrictedNames": "error",
+                "noDuplicateProperties": "error",
+                "noImplicitAnyLet": "error",
+                "useIterableCallbackReturn": "error",
+                "noGlobalIsNan": "error",
+                "noPrototypeBuiltins": "error",
+                "noTsIgnore": "error"
+            },
+            "correctness": {
+                "preset": "recommended",
+                "noUnusedVariables": "error",
+                "noUnusedImports": "error",
+                "noUnusedPrivateClassMembers": "error",
+                "noUnusedFunctionParameters": "error",
+                "noUndeclaredVariables": "off",
+                "useParseIntRadix": "off"
+            },
+            "complexity": {
+                "preset": "recommended",
+                "noBannedTypes": "error",
+                "noUselessTypeConstraint": "error",
+                "useOptionalChain": "error",
+                "useArrowFunction": "error",
+                "noForEach": "off"
+            },
+            "performance": {
+                "preset": "recommended",
+                "noDelete": "off",
+                "noAccumulatingSpread": "error"
+            },
+            "style": {
+                "preset": "recommended",
+                "noParameterAssign": "off",
+                "useConst": "error",
+                "useNodejsImportProtocol": "off",
+                "noNonNullAssertion": "off",
+                "useTemplate": "off",
+                "useImportType": "off"
+            }
+        }
+    },
+    "overrides": [
+        {
+            "includes": ["tests/**/*.ts"],
+            "linter": {
+                "rules": {
+                    "suspicious": {
+                        "noExplicitAny": "off",
+                        "noConsole": "off"
+                    }
+                }
+            }
+        },
+        {
+            "includes": ["styles.css"],
+            "linter": {
+                "rules": {
+                    "complexity": {
+                        "noImportantStyles": "off"
+                    }
+                }
+            }
+        }
+    ]
+}

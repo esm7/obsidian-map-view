@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { Query, normalizePropertyValues, unquote } from 'src/query';
+import { normalizePropertyValues, Query, unquote } from 'src/query';
+import { describe, expect, it } from 'vitest';
 
 // Helper to create a minimal mock layer
 function mockLayer(overrides: Record<string, any> = {}): any {

@@ -1,11 +1,10 @@
 import * as leaflet from 'leaflet';
 import 'leaflet-extra-markers';
 import 'leaflet-extra-markers/dist/css/leaflet.extra-markers.min.css';
-import { TFile } from 'obsidian';
 import { type GeoJSON } from 'geojson';
-import { type RoutingResult } from 'src/routing';
-
+import { TFile } from 'obsidian';
 import { BaseGeoLayer } from 'src/baseGeoLayer';
+import { type RoutingResult } from 'src/routing';
 
 /*
  * An object that represents a path that is not stored in a note in the regular Map View manner,
@@ -34,10 +33,21 @@ export class FloatingPath extends BaseGeoLayer {
     }
 
     getBounds(): leaflet.LatLng[] {
-        if (this.geoLayers.size > 0) {
-            const firstLayer = this.geoLayers.values().next().value;
-            if (firstLayer) {
-                return [firstLayer.getBounds()];
+        if (this.geoLayers && this.geoLayers.size > 0) {
+            for (const firstLayer of this.geoLayers.values()) {
+                if (
+                    firstLayer &&
+                    'getBounds' in firstLayer &&
+                    typeof firstLayer.getBounds === 'function'
+                ) {
+                    const bounds = (
+                        firstLayer as leaflet.FeatureGroup
+                    ).getBounds();
+                    if (bounds?.isValid()) {
+                        return [bounds.getSouthWest(), bounds.getNorthEast()];
+                    }
+                }
+                break;
             }
         }
         return [];
