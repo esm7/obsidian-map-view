@@ -15,9 +15,6 @@ import {
 
 import 'leaflet-extra-markers';
 import 'leaflet-extra-markers/dist/css/leaflet.extra-markers.min.css';
-// Ugly hack for obsidian-leaflet compatability, see https://github.com/esm7/obsidian-map-view/issues/6
-// @ts-ignore
-let localL = L;
 import wildcard from 'wildcard';
 
 import { type IconBadgeOptions } from 'src/settings';
@@ -51,33 +48,23 @@ export function getIconFromOptions(
     badgeOptions: IconBadgeOptions[],
     iconFactory: IconFactory,
 ): leaflet.Icon | leaflet.DivIcon {
-    // Ugly hack for obsidian-leaflet compatability, see https://github.com/esm7/obsidian-map-view/issues/6
-    // @ts-ignore
-    const backupL = L;
     let icon: leaflet.Icon | leaflet.DivIcon;
-    try {
-        // @ts-ignore
-        L = localL;
-        if (iconSpec?.shape == 'simple-circle') {
-            icon = createSimpleCircleMarker(iconSpec, iconFactory);
-        } else {
-            // We check for iconSpec.icon to allow a custom innerHTML specification for some rules,
-            // and in such a case, do not wish to override the innerHTML by the icon rendition. See getIconFromRules above
-            if (iconSpec.icon) {
-                // If we got here, the icon is a leaflet.ExtraMarkers icon
-                const internalIcon = getInternalIconFromOptions(
-                    iconSpec,
-                    iconFactory,
-                );
-                iconSpec.innerHTML = internalIcon;
-            }
-            icon = leaflet.ExtraMarkers.icon(
-                iconSpec as leaflet.ExtraMarkers.IconOptions,
+    if (iconSpec?.shape == 'simple-circle') {
+        icon = createSimpleCircleMarker(iconSpec, iconFactory);
+    } else {
+        // We check for iconSpec.icon to allow a custom innerHTML specification for some rules,
+        // and in such a case, do not wish to override the innerHTML by the icon rendition. See getIconFromRules above
+        if (iconSpec.icon) {
+            // If we got here, the icon is a leaflet.ExtraMarkers icon
+            const internalIcon = getInternalIconFromOptions(
+                iconSpec,
+                iconFactory,
             );
+            iconSpec.innerHTML = internalIcon;
         }
-    } finally {
-        // @ts-ignore
-        L = backupL;
+        icon = leaflet.ExtraMarkers.icon(
+            iconSpec as leaflet.ExtraMarkers.IconOptions,
+        );
     }
     return addBadges(icon, badgeOptions);
 }
