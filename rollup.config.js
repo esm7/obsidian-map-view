@@ -51,6 +51,32 @@ export default {
             outDir: process.env.BUILD === 'development' ? '.' : './dist',
         }),
         image(),
+        {
+            name: 'local-leaflet',
+            transform(code, id) {
+                if (
+                    /\/node_modules\/(?:@geoman-io\/leaflet-geoman-free|leaflet\.markercluster|leaflet-extra-markers|leaflet-fullscreen)\/.*\.js$/.test(
+                        id.replace(/\\/g, '/'),
+                    )
+                ) {
+                    // These extensions must not resolve L from another Obsidian plugin.
+                    // Run before commonjs() so require uses our bundled Leaflet.
+                    return {
+                        code: `const L = require('leaflet');\n${code}`,
+                        map: {
+                            version: 3,
+                            sources: [id],
+                            sourcesContent: [code],
+                            names: [],
+                            mappings:
+                                ';AAAA' +
+                                ';AACA'.repeat(code.split('\n').length - 1),
+                        },
+                    };
+                }
+                return null;
+            },
+        },
         commonjs(),
         postcss({
             extensions: ['.css'],
