@@ -2,7 +2,7 @@ import {
     BasesView,
     QueryController,
     type MarkdownPostProcessorContext,
-    type ViewOption,
+    type BasesAllOptions as ViewOption,
 } from 'obsidian';
 
 import { type PluginSettings } from 'src/settings';
@@ -235,6 +235,19 @@ export class BasesMapView extends BasesView {
                             right: 'Right labels',
                         },
                         default: settings.defaultState.markerLabels,
+                    },
+                    {
+                        displayName: 'Picture in Marker',
+                        key: 'pictureInMarker',
+                        type: 'toggle',
+                        default: false,
+                    },
+                    {
+                        displayName: 'Picture Property',
+                        key: 'pictureProperty',
+                        type: 'text',
+                        default: '',
+                        placeholder: 'Leave empty for first picture in file',
                     },
                     // {
                     // 	displayName: 'Show Edit Controls',

@@ -1,0 +1,65 @@
+/* Keep the Leaflet positioning transform intact by scaling an inner face. */
+.mv-picture-target:has(> .mv-picture-face) {
+    background: none !important;
+    overflow: visible;
+}
+.mv-picture-face {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    transform-origin: 50% 100%;
+    transform: scale(calc(1 + 1.45 * var(--mv-picture-phase)));
+}
+.mv-picture-target.mv-picture-active .mv-picture-face {
+    pointer-events: auto;
+}
+@property --mv-picture-phase {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+}
+.mv-picture-target {
+    --mv-picture-phase: 0;
+    transition: --mv-picture-phase 195ms linear;
+}
+.mv-picture-target.mv-picture-active {
+    --mv-picture-phase: 1;
+    z-index: 9999 !important;
+}
+.mv-picture-target > :is(svg, i, .mv-emoji-icon),
+.mv-picture-face > :is(svg, i, .mv-emoji-icon) {
+    opacity: clamp(0, calc(1 - 2 * var(--mv-picture-phase)), 1);
+}
+.mv-picture-target .mv-pin-cover {
+    --photo: clamp(0, calc(2 * var(--mv-picture-phase) - 1), 1);
+    position: absolute;
+    left: 50%;
+    bottom: 22%;
+    translate: -50% 0;
+    width: 78%;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    opacity: var(--photo);
+    scale: calc(var(--photo) * (2 - var(--photo)));
+    pointer-events: none;
+    animation: mv-picture-ready 98ms ease-out;
+}
+@keyframes mv-picture-ready {
+    from {
+        transform: scale(0);
+    }
+    to {
+        transform: scale(1);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mv-picture-face,
+    .mv-picture-target,
+    .mv-picture-target .mv-pin-cover {
+        animation: none;
+        transition: none;
+    }
+}

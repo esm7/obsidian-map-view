@@ -10,6 +10,7 @@ import {
     BasesQueryResult,
     type Loc,
 } from 'obsidian';
+import { MarkerPictures } from './markerPictures';
 import * as leaflet from 'leaflet';
 // Ugly hack for obsidian-leaflet compatability, see https://github.com/esm7/obsidian-map-view/issues/6
 // @ts-ignore
@@ -106,6 +107,7 @@ export type ViewSettings = {
 };
 
 export class MapContainer {
+    private readonly markerPictures = new MarkerPictures();
     private app: App;
     public settings: PluginSettings;
     public viewSettings: ViewSettings;
@@ -869,7 +871,10 @@ export class MapContainer {
             this.plugin.layerCache.layers,
             state,
         );
-        const forceRecreate = state.markerLabels != this.state.markerLabels;
+        const forceRecreate =
+            state.markerLabels != this.state.markerLabels ||
+            state.pictureInMarker !== this.state.pictureInMarker ||
+            state.pictureProperty !== this.state.pictureProperty;
         this.state = structuredClone(state);
 
         // forceRecreate means we want to reset the layers before calling the real updateMapLayers
@@ -1095,6 +1100,19 @@ export class MapContainer {
                 direction: this.state.markerLabels,
                 className: 'mv-marker-label',
             });
+
+        if (
+            this.state.pictureInMarker &&
+            !utils.isMobile(this.app) &&
+            marker.opacity !== 0
+        ) {
+            this.markerPictures.attach(
+                newMarker,
+                this.app,
+                marker.file,
+                this.state.pictureProperty,
+            );
+        }
 
         newMarker.on('click', async (event: leaflet.LeafletMouseEvent) => {
             if (!utils.isMobile(this.app)) {

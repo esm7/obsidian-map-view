@@ -413,6 +413,22 @@
                             <option value="left">Left labels</option>
                             <option value="right">Right labels</option>
                         </select>
+                        <label
+                            ><input
+                                type="checkbox"
+                                bind:checked={mapState.pictureInMarker}
+                            /> Picture in Marker</label
+                        >
+                        {#if mapState.pictureInMarker}
+                            <label
+                                >Picture Property <input
+                                    class="mv-map-control"
+                                    type="text"
+                                    placeholder="Leave empty for first picture in file"
+                                    bind:value={mapState.pictureProperty}
+                                /></label
+                            >
+                        {/if}
                     {/if}
                 </ViewCollapsibleSection>
             {/if}
