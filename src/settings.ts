@@ -186,6 +186,8 @@ export const DEFAULT_SETTINGS: PluginSettings = {
         showLinks: false,
         linkColor: 'red',
         markerLabels: 'off',
+        pictureInMarker: false,
+        pictureProperty: '',
         editMode: false,
     },
     savedStates: [],

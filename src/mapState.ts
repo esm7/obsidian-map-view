@@ -5,6 +5,8 @@ import type { ViewSettings } from './mapContainer';
 /** Represents a logical state of the map, in separation from the map display */
 export type MapState = {
     name: string;
+    pictureInMarker?: boolean;
+    pictureProperty?: string;
     mapZoom: number;
     mapCenter: leaflet.LatLng;
     /** The query that the user entered */
@@ -91,6 +93,8 @@ export function areStatesEqual(
         state1.followActiveNote == state2.followActiveNote &&
         state1.followMyLocation == state2.followMyLocation &&
         (state1.markerLabels || 'off') == (state2.markerLabels || 'off') &&
+        !!state1.pictureInMarker === !!state2.pictureInMarker &&
+        (state1.pictureProperty ?? '') === (state2.pictureProperty ?? '') &&
         state1.editMode == state2.editMode
     );
 }
@@ -107,6 +111,12 @@ export function stateToRawObject(state: MapState) {
         lock: state.lock,
         showLinks: state.showLinks,
         linkColor: state.linkColor,
+        ...(state.pictureInMarker !== undefined && {
+            pictureInMarker: state.pictureInMarker,
+        }),
+        ...(state.pictureProperty !== undefined && {
+            pictureProperty: state.pictureProperty,
+        }),
         markerLabels: state.markerLabels,
         ...(state.embeddedHeight && { embeddedHeight: state.embeddedHeight }),
     };
@@ -137,6 +147,13 @@ export function stateFromParsedUrl(obj: any) {
                 ? obj.showLinks === 'true' || obj.showLinks === true
                 : false,
         linkColor: obj?.linkColor,
+        ...(obj?.pictureInMarker != null && {
+            pictureInMarker:
+                obj.pictureInMarker === true || obj.pictureInMarker === 'true',
+        }),
+        ...(typeof obj?.pictureProperty === 'string' && {
+            pictureProperty: obj.pictureProperty,
+        }),
         markerLabels: obj?.markerLabels,
         ...(obj.embeddedHeight && {
             embeddedHeight: parseInt(obj.embeddedHeight),
